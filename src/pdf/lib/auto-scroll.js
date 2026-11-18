@@ -2,6 +2,9 @@
 const MAX_VELOCITY = 500;
 const SENSITIVITY = 3;
 const MARGIN = 25;
+// A finger rarely gets past the screen edge, so the band is wider and faster
+const TOUCH_MARGIN = 48;
+const TOUCH_SENSITIVITY = 8;
 
 export class AutoScroll {
 	constructor({ container }) {
@@ -45,26 +48,36 @@ export class AutoScroll {
 			this.disable();
 			return;
 		}
+		this._track(event.clientX, event.clientY, MARGIN, SENSITIVITY);
+	}
+
+	// Touch drags fire no mousemove: their handlers pass the finger's client
+	// position here
+	trackTouch(clientX, clientY) {
+		this._track(clientX, clientY, TOUCH_MARGIN, TOUCH_SENSITIVITY);
+	}
+
+	_track(clientX, clientY, margin, sensitivity) {
 		if (!this._enabled) {
 			return;
 		}
 		let rect = this._container.getBoundingClientRect();
 		rect = [rect.left, rect.top, rect.right, rect.bottom];
 		rect = [
-			rect[0] + MARGIN,
-			rect[1] + MARGIN,
-			rect[2] - MARGIN,
-			rect[3] - MARGIN
+			rect[0] + margin,
+			rect[1] + margin,
+			rect[2] - margin,
+			rect[3] - margin
 		];
 
-		let p = [event.clientX, event.clientY];
+		let p = [clientX, clientY];
 
 		// Get absolute distance to rect
 		var dx = Math.max(rect[0] - p[0], 0, p[0] - rect[2]);
 		var dy = Math.max(rect[1] - p[1], 0, p[1] - rect[3]);
 
-		dx *= SENSITIVITY;
-		dy *= SENSITIVITY;
+		dx *= sensitivity;
+		dy *= sensitivity;
 
 		if (dx > MAX_VELOCITY) {
 			dx = MAX_VELOCITY;
