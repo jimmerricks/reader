@@ -51,7 +51,14 @@ import { debounce } from '../../common/lib/debounce';
 import { placeA11yVirtualCursor } from '../../common/lib/utilities';
 import { normalizeMetadataLanguage } from '../../common/read-aloud/lang';
 
+// A range drag held this close to the page's left or right edge turns the page
+const EDGE_TURN_ZONE_PX = 32;
+const EDGE_TURN_DELAY_MS = 600;
+const EDGE_TURN_INTERVAL_MS = 900;
+
 class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
+	private _edgeTurn: { side: 'left' | 'right'; timeout: number; interval: number | null } | null = null;
+
 	protected _find: EPUBFindProcessor | null = null;
 
 	readonly book: Book;
@@ -811,6 +818,66 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 		this._iframe.classList.remove('mask-resizing');
 		super._resizeIframeImmediate();
 		return true;
+	}
+
+	/**
+	 * Paginated flow, touch handles: a range drag held at the left or right edge of the
+	 * page turns the page (after EDGE_TURN_DELAY_MS, then every EDGE_TURN_INTERVAL_MS while
+	 * the finger stays there), so a highlight can grow onto the next page or the previous
+	 * one, as a scrolled document's drag auto-scrolls. Never past the section: only the
+	 * current section is laid out, and an annotation can't span sections.
+	 */
+	protected override _handleRangeDragMove(clientX: number, _clientY: number) {
+		if (!this._touchHandles || this._isFixedLayout || !(this.flow instanceof PaginatedFlow)) {
+			return;
+		}
+		let width = this._iframe.clientWidth;
+		let side: 'left' | 'right' | null = clientX < EDGE_TURN_ZONE_PX
+			? 'left'
+			: clientX > width - EDGE_TURN_ZONE_PX ? 'right' : null;
+		if (side === this._edgeTurn?.side) {
+			return;
+		}
+		this._handleRangeDragEnd();
+		if (!side) {
+			return;
+		}
+		let turn = () => {
+			let flow = this.flow;
+			if (!this._resizingAnnotationID || !(flow instanceof PaginatedFlow)) {
+				this._handleRangeDragEnd();
+				return;
+			}
+			let forward = (side === 'right') !== this.pageProgressionRTL;
+			if (forward ? flow.atEndOfSection() : flow.atStartOfSection()) {
+				return;
+			}
+			this._contentShift++;
+			if (side === 'right') {
+				flow.navigateRight();
+			}
+			else {
+				flow.navigateLeft();
+			}
+			this._renderAnnotations(true);
+		};
+		let timeout = window.setTimeout(() => {
+			turn();
+			if (this._edgeTurn) {
+				this._edgeTurn.interval = window.setInterval(turn, EDGE_TURN_INTERVAL_MS);
+			}
+		}, EDGE_TURN_DELAY_MS);
+		this._edgeTurn = { side, timeout, interval: null };
+	}
+
+	protected override _handleRangeDragEnd() {
+		if (this._edgeTurn) {
+			window.clearTimeout(this._edgeTurn.timeout);
+			if (this._edgeTurn.interval !== null) {
+				window.clearInterval(this._edgeTurn.interval);
+			}
+			this._edgeTurn = null;
+		}
 	}
 
 	protected override _handleResize() {
