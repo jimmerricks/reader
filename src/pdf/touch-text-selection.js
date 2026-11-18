@@ -23,6 +23,8 @@ const LONG_PRESS_DELAY = 450;
 const LONG_PRESS_SLOP = 8;
 // How far from a glyph a long press may land and still mean it, CSS px
 const LONG_PRESS_REACH = 12;
+// Quiet time after which a scroll counts as over
+const SCROLL_SETTLE_DELAY = 250;
 
 export class PDFTouchTextSelection {
 	constructor(view) {
@@ -34,6 +36,7 @@ export class PDFTouchTextSelection {
 
 	destroy() {
 		this._cancelLongPress();
+		this._win.clearTimeout(this._scrollEndTimeout);
 	}
 
 	get _enabled() {
@@ -89,12 +92,39 @@ export class PDFTouchTextSelection {
 		this._lastMove = null;
 	}
 
-	// While auto-scroll moves the page under a finger that holds still, the
-	// selection must keep following the finger: replay its last position
 	handleScroll() {
-		if (this._view.action?.touch && this._lastMove) {
-			this._view._handlePointerMoveThrottled(this._lastMove);
+		let view = this._view;
+		// While auto-scroll moves the page under a finger that holds still, the
+		// selection must keep following the finger: replay its last position
+		if (view.action?.touch) {
+			if (this._lastMove) {
+				view._handlePointerMoveThrottled(this._lastMove);
+			}
+			return;
 		}
+		// The selection popup is placed once, in screen coordinates, so it would
+		// stay behind while the page scrolls away under it. Hide it during the
+		// scroll and bring it back when the scroll settles, as Android does with
+		// its selection toolbar, if the selection is still on screen
+		if (!this._enabled || view._isSelectionCollapsed()) {
+			return;
+		}
+		if (!this._popupHiddenForScroll) {
+			this._popupHiddenForScroll = true;
+			view._onSetSelectionPopup();
+		}
+		this._win.clearTimeout(this._scrollEndTimeout);
+		this._scrollEndTimeout = this._win.setTimeout(() => {
+			this._popupHiddenForScroll = false;
+			if (view._destroyed || view.action?.touch || view._isSelectionCollapsed()) {
+				return;
+			}
+			let range = view._selectionRanges.find(x => !x.collapsed);
+			let [x1, y1, x2, y2] = view.getClientRectForPopup(range.position);
+			if (x2 > 0 && y2 > 0 && x1 < this._win.innerWidth && y1 < this._win.innerHeight) {
+				view._setSelectionRanges(view._selectionRanges);
+			}
+		}, SCROLL_SETTLE_DELAY);
 	}
 
 	// Selection handles as drawn on page `pageIndex`, or on every page if omitted.
