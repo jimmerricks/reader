@@ -36,9 +36,11 @@ registerHooks({
 const [
 	{ default: PDFView },
 	{ PDFNativeTextSelection },
+	{ PDFTouchTextSelection },
 ] = await Promise.all([
 	import('../../src/pdf/pdf-view.js'),
 	import('../../src/pdf/native-text-selection.js'),
+	import('../../src/pdf/touch-text-selection.js'),
 ]);
 
 test('PDF initialization honors an explicit scheme rather than the system preference', (t) => {
@@ -595,6 +597,54 @@ test('mobile PDF initialization installs native-selection and touch-transform ev
 	assert.equal(listeners.some(([type]) => type === 'resize'), true);
 	assert.equal(eventBusListeners.includes('textlayerrendered'), true);
 	view._nativeTextSelection.destroy();
+});
+
+test('mobile PDF initialization in reader touch selection mode skips native selection', async () => {
+	let win = {
+		document: {
+			documentElement: createRoot(),
+			body: { addEventListener() {}, append() {} },
+			addEventListener() {},
+			removeEventListener() {},
+			querySelectorAll: () => [],
+			createElement: () => ({ style: {} }),
+			getElementById: () => ({
+				ownerDocument: { defaultView: { requestAnimationFrame: () => 1, addEventListener() {} } },
+				addEventListener() {},
+			}),
+		},
+		addEventListener() {},
+		getSelection: () => null,
+		setTimeout,
+		clearTimeout,
+		requestAnimationFrame: () => 1,
+		cancelAnimationFrame() {},
+		PDFViewerApplication: {
+			initializedPromise: Promise.resolve(),
+			eventBus: { on() {} },
+			pdfViewer: { linkService: {} },
+		},
+	};
+	let view = Object.create(PDFView.prototype);
+	Object.assign(view, {
+		_iframeWindow: win,
+		_mobile: true,
+		_touchTextSelectionMode: 'reader',
+		_tool: { type: 'pointer' },
+		_selectionRanges: [],
+		_selectedAnnotationIDs: [],
+		_pdfPages: [],
+		_destroyed: false,
+		_onKeyUp() {},
+		_handlePointerMove() {},
+		_searchController: { initializePDF() {} },
+		_options: {},
+	});
+
+	await PDFView.prototype._init.call(view);
+	assert.equal(view._nativeTextSelection, undefined);
+	assert.equal(view._touchTextSelection instanceof PDFTouchTextSelection, true);
+	view._touchTextSelection.destroy();
 });
 
 test('destroying a mobile PDF view releases native selection', () => {

@@ -472,11 +472,11 @@ class PDFView {
 		this._autoScroll = new AutoScroll({
 			container: this._iframeWindow.document.getElementById('viewerContainer')
 		});
-		if (this._mobile && this._touchTextSelectionMode === 'native') {
-			this._nativeTextSelection = new PDFNativeTextSelection(this);
+		if (this._mobile && this._touchTextSelectionMode === 'reader') {
+			this._touchTextSelection = new PDFTouchTextSelection(this);
 		}
 		else if (this._mobile) {
-			this._touchTextSelection = new PDFTouchTextSelection(this);
+			this._nativeTextSelection = new PDFNativeTextSelection(this);
 		}
 
 		await this._iframeWindow.PDFViewerApplication.initializedPromise;
