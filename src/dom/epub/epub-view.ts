@@ -1378,6 +1378,7 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 					this._pushHistoryPoint(transient);
 				},
 				onManualNavigation: () => this._onManualNavigation(),
+				swipeTurnsScreen: !!this._options.mobile && !!this._options.scrolledSwipe,
 			});
 			this.flow.setSpreadMode(this.spreadMode);
 		});

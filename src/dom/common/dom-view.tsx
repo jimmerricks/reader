@@ -2746,6 +2746,9 @@ export type DOMViewOptions<State extends DOMViewState, Data> = {
 	// the PDF view does for text selections and ranges. Text selection itself stays native
 	// in the DOM views: their text is real text, so the WebView's selection doesn't drift
 	touchTextSelection?: 'native' | 'reader';
+	// Mobile EPUB, scrolled flow: a sideways swipe scrolls a screen forward or back, beside
+	// the usual vertical scrolling (ScrolledFlow)
+	scrolledSwipe?: boolean;
 	penActive?: boolean;
 	penExclusive?: boolean;
 	readAloudState: ReadAloudStateSnapshot;

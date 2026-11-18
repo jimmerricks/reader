@@ -363,13 +363,26 @@ interface Options {
 	onViewUpdate: () => void;
 	onPushHistoryPoint: (transient: boolean) => void;
 	onManualNavigation: () => void;
+	// Scrolled flow, touch: a sideways swipe scrolls a screen forward or back
+	swipeTurnsScreen?: boolean;
 }
 
 export class ScrolledFlow extends AbstractFlow {
 	static readonly SCROLL_PADDING_UNSCALED = 35;
 
+	private _swipeTurnsScreen: boolean;
+
+	private _swipe: { pointerId: number; x: number; y: number } | null = null;
+
 	constructor(options: Options) {
 		super(options);
+		this._swipeTurnsScreen = !!options.swipeTurnsScreen;
+		if (this._swipeTurnsScreen) {
+			let root = this._iframeDocument.documentElement;
+			root.addEventListener('pointerdown', this._handleSwipeStart);
+			root.addEventListener('pointerup', this._handleSwipeEnd);
+			root.addEventListener('pointercancel', this._handleSwipeCancel);
+		}
 
 		this._iframe.classList.add('flow-mode-scrolled');
 		this._iframeDocument.body.classList.add('flow-mode-scrolled');
@@ -391,6 +404,10 @@ export class ScrolledFlow extends AbstractFlow {
 
 	override destroy(): void {
 		super.destroy();
+		let root = this._iframeDocument.documentElement;
+		root.removeEventListener('pointerdown', this._handleSwipeStart);
+		root.removeEventListener('pointerup', this._handleSwipeEnd);
+		root.removeEventListener('pointercancel', this._handleSwipeCancel);
 		this._iframe.classList.remove('flow-mode-scrolled');
 		this._iframeDocument.body.classList.remove('flow-mode-scrolled');
 		this._iframeWindow.removeEventListener('scroll', this._refreshUserAnchorAfterScroll);
@@ -522,6 +539,57 @@ export class ScrolledFlow extends AbstractFlow {
 		}
 		this._onViewUpdate();
 	}
+
+	// Scroll and swipe (swipeTurnsScreen): one finger dragging up or down scrolls, as the
+	// browser does it (html has touch-action: pan-y, so a sideways drag isn't a pan and its
+	// pointer events reach the page); a sideways swipe of PAGE_TURN_SWIPE_LENGTH_PX, mostly
+	// sideways, scrolls one screen forward (leftwards) or back, smoothly, keeping
+	// scrollPadding of the last screen in view. The rules for what isn't a swipe are the
+	// paginated flow's: a touch the view takes for an annotation tool never gets here (it
+	// stops the pointerdown), nor do drags on annotation handles or near a text selection.
+	private _handleSwipeStart = (event: PointerEvent) => {
+		this._swipe = null;
+		if (!event.isPrimary
+				|| event.pointerType !== 'touch'
+				|| (event.composedPath()[0] as Element).closest('.annotation-container')
+				|| !this._iframeDocument.getSelection()!.isCollapsed) {
+			return;
+		}
+		this._swipe = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+	};
+
+	private _handleSwipeEnd = (event: PointerEvent) => {
+		let swipe = this._swipe;
+		this._swipe = null;
+		if (!swipe || event.pointerId !== swipe.pointerId
+				|| !this._iframeDocument.getSelection()!.isCollapsed) {
+			return;
+		}
+		let dx = event.clientX - swipe.x;
+		let dy = event.clientY - swipe.y;
+		if (Math.abs(dx) < PAGE_TURN_SWIPE_LENGTH_PX || Math.abs(dx) < 2 * Math.abs(dy)) {
+			return;
+		}
+		// Swiping leftwards brings the next screen, as turning a page does
+		let forward = (dx < 0) !== this._view.pageProgressionRTL;
+		if (forward ? !this.canNavigateToNextPage() : !this.canNavigateToPreviousPage()) {
+			return;
+		}
+		this._onManualNavigation();
+		let screen = (this._isVertical ? this._iframe.clientWidth : this._iframe.clientHeight) - this.scrollPadding;
+		let sign = forward ? 1 : -1;
+		this._iframeWindow.scrollBy(this._isVertical
+			// Vertical text: the next screen is to the left
+			? { left: -sign * screen, behavior: 'smooth' }
+			: { top: sign * screen, behavior: 'smooth' });
+		this._onViewUpdate();
+		event.preventDefault();
+	};
+
+	// The browser took the drag as a scroll
+	private _handleSwipeCancel = () => {
+		this._swipe = null;
+	};
 
 	navigateToFirstPage(): void {
 		if (this._isVertical) {

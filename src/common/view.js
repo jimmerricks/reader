@@ -161,6 +161,8 @@ class View {
 			// handles (PDFView); EPUB, snapshot: touch handles on a selected highlight or
 			// underline (DOMView)
 			touchTextSelection: this._options.touchTextSelection,
+			// EPUB, scrolled flow: a sideways swipe scrolls a screen (ScrolledFlow)
+			scrolledSwipe: this._options.scrolledSwipe,
 			onAddAnnotation,
 			onUpdateAnnotations,
 			onOpenLink: this._options.onOpenLink,

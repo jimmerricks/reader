@@ -166,6 +166,12 @@ window.setContainerInsets = (options) => {
 	style.setProperty('--safe-area-inset-left', (options.left || 0) + 'px');
 };
 
+// EPUB: 'paginated' or 'scrolled'. The view keeps the reading position
+window.setFlowMode = (options) => {
+	log("Set flow mode: " + options.mode);
+	window._view.setFlowMode(options.mode);
+};
+
 window.setTool = (options) => {
 	log("Set tool: " + options.type + "; color: " + options.color);
 	window._view.setTool(options);
