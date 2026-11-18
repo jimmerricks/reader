@@ -3385,10 +3385,17 @@ class PDFView {
 			return;
 		}
 
+		// A touch selection survives a touch-down: it can start a scroll (between pages
+		// too); a tap clears the selection on release instead
+		let keepTouchSelection = !!this._touchTextSelection
+			&& event.pointerType === 'touch'
+			&& !this._isSelectionCollapsed();
 		if (!position) {
-			this._setSelectionRanges();
-			this._onSelectAnnotations([], event);
-			this._render();
+			if (!keepTouchSelection) {
+				this._setSelectionRanges();
+				this._onSelectAnnotations([], event);
+				this._render();
+			}
 			return;
 		}
 		let page = this.getPageByIndex(position.pageIndex);
@@ -3431,11 +3438,7 @@ class PDFView {
 
 		// Deselect annotations, but only if shift isn't pressed which means doing text selection.
 		// Not for a touch while a touch selection exists: no annotation is selected then,
-		// and deselecting would clear the selection at the start of every scroll (a tap
-		// beside it clears it on release instead)
-		let keepTouchSelection = !!this._touchTextSelection
-			&& event.pointerType === 'touch'
-			&& !this._isSelectionCollapsed();
+		// and deselecting would clear the selection at the start of every scroll
 		if (selectAnnotations && !selectAnnotations.length && !shift && action.type !== 'text'
 				&& !keepTouchSelection) {
 			this._onSelectAnnotations([], event);
@@ -4152,6 +4155,17 @@ class PDFView {
 			pageTurnDirection ? PAGE_TURN_TAP_AXIS_TOLERANCE_PX : undefined
 		);
 
+		// A tap beside a touch selection, on a page or between pages, clears it (a scroll
+		// ends in pointercancel instead)
+		if ((!this.action || this.action.type === 'none')
+				&& this._touchTextSelection
+				&& event.pointerType === 'touch'
+				&& !this._isSelectionCollapsed()
+				&& this._pointerDownTap
+				&& Math.hypot(event.clientX - this._pointerDownTap.x, event.clientY - this._pointerDownTap.y) <= 10) {
+			this._setSelectionRanges();
+		}
+
 		if (this.pointerDownPosition) {
 			// let position = this.pointerEventToAltPosition(event, this.pointerDownPosition.pageIndex);
 
@@ -4324,14 +4338,6 @@ class PDFView {
 						}
 					}
 				}
-			}
-			// A tap beside a touch selection clears it (a scroll ends in pointercancel)
-			if (action?.type === 'none' && this._touchTextSelection
-					&& event.pointerType === 'touch'
-					&& !this._isSelectionCollapsed()
-					&& this._pointerDownTap
-					&& Math.hypot(event.clientX - this._pointerDownTap.x, event.clientY - this._pointerDownTap.y) <= 10) {
-				this._setSelectionRanges();
 			}
 			if (action?.touch) {
 				this._autoScroll.disable();
