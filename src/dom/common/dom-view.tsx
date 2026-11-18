@@ -189,6 +189,14 @@ abstract class DOMView<State extends DOMViewState, Data> {
 
 	protected _resizingAnnotationID: string | null = null;
 
+	// Mobile, touchTextSelection 'reader': a selected highlight or underline gets the
+	// PDF view's touch handles instead of the range grippers (lib/touch-handles.ts)
+	protected _touchHandles: boolean;
+
+	// Bumped when the content moves under a held range drag without a scroll (an EPUB page
+	// turn), so the drag reads the text under the finger again
+	protected _contentShift = 0;
+
 	protected _lastPinchDistance = 0;
 
 	protected _outline!: OutlineItem[];
@@ -218,6 +226,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 	protected constructor(options: DOMViewOptions<State, Data>) {
 		this._options = options;
 		this._container = options.container;
+		this._touchHandles = !!options.mobile && options.touchTextSelection === 'reader';
 
 		this._selectedAnnotationIDs = options.selectedAnnotationIDs;
 		// Don't show annotations if this is false
@@ -871,6 +880,9 @@ abstract class DOMView<State extends DOMViewState, Data> {
 				onDragStart={this._handleAnnotationDragStart}
 				onResizeStart={this._handleAnnotationResizeStart}
 				onResizeEnd={this._handleAnnotationResizeEnd}
+				onResizeMove={this._handleAnnotationResizeMove}
+				touchHandles={this._touchHandles}
+				contentShift={this._contentShift}
 			/>
 		);
 		if (synchronous) {
@@ -1742,7 +1754,25 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		this._iframeDocument.body.classList.add('resizing-annotation');
 	};
 
+	private _handleAnnotationResizeMove = (clientX: number, clientY: number) => {
+		this._handleRangeDragMove(clientX, clientY);
+	};
+
+	/**
+	 * The finger's (or mouse's) position, client coordinates, while it drags an end of a
+	 * highlight or underline. For views that move their content during the drag.
+	 */
+	protected _handleRangeDragMove(_clientX: number, _clientY: number) {
+		// Nothing by default
+	}
+
+	/** A range drag ended, whether or not it changed the annotation. */
+	protected _handleRangeDragEnd() {
+		// Nothing by default
+	}
+
 	private _handleAnnotationResizeEnd = (id: string, range: Range, cancelled: boolean) => {
+		this._handleRangeDragEnd();
 		this._resizingAnnotationID = null;
 		this._iframeDocument.body.classList.remove('resizing-annotation');
 		if (cancelled) {
@@ -2672,6 +2702,10 @@ export type DOMViewOptions<State extends DOMViewState, Data> = {
 	viewState?: State;
 	fontFamily?: string;
 	hyphenate?: boolean;
+	// Mobile views: 'reader' draws touch handles on a selected highlight or underline, as
+	// the PDF view does for text selections and ranges. Text selection itself stays native
+	// in the DOM views: their text is real text, so the WebView's selection doesn't drift
+	touchTextSelection?: 'native' | 'reader';
 	penActive?: boolean;
 	penExclusive?: boolean;
 	readAloudState: ReadAloudStateSnapshot;

@@ -157,7 +157,9 @@ class View {
 			penActive: this._options.penActive ?? false,
 			penExclusive: this._options.penExclusive ?? false,
 			fontFamily: this._options.fontFamily,
-			// PDF only: 'native' (default) or 'reader', see PDFView
+			// 'native' (default) or 'reader'. PDF: the reader selects text and draws the
+			// handles (PDFView); EPUB, snapshot: touch handles on a selected highlight or
+			// underline (DOMView)
 			touchTextSelection: this._options.touchTextSelection,
 			onAddAnnotation,
 			onUpdateAnnotations,

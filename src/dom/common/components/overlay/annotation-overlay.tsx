@@ -23,6 +23,7 @@ import { isSafari } from "../../../../common/lib/utilities";
 import { expandRect, rectsEqual } from "../../lib/rect";
 import cx from "classnames";
 import { SpotlightKey } from "../../dom-view";
+import { getRangeHandles, HANDLE_HIT_RADIUS, TouchHandle } from "../../lib/touch-handles";
 
 export type DisplayedAnnotation = {
 	id?: string;
@@ -38,7 +39,7 @@ export type DisplayedAnnotation = {
 };
 
 export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
-	let { iframe, annotations, selectedAnnotationIDs, onPointerDown, onPointerUp, onContextMenu, onDragStart, onResizeStart, onResizeEnd } = props;
+	let { iframe, annotations, selectedAnnotationIDs, touchHandles, contentShift, onPointerDown, onPointerUp, onContextMenu, onDragStart, onResizeStart, onResizeEnd, onResizeMove } = props;
 
 	let [isResizing, setResizing] = useState(false);
 	let [isPointerDownOutside, setPointerDownOutside] = useState(false);
@@ -171,6 +172,9 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
 							onDragStart={handleDragStart}
 							onResizeStart={handleResizeStart}
 							onResizeEnd={handleResizeEnd}
+							onResizeMove={onResizeMove}
+							touchHandles={touchHandles}
+							contentShift={contentShift}
 							widgetContainer={widgetContainer.current}
 						/>
 					);
@@ -219,10 +223,17 @@ type AnnotationOverlayProps = {
 	onDragStart: (id: string, dataTransfer: DataTransfer) => void;
 	onResizeStart: (id: string) => void;
 	onResizeEnd: (id: string, range: Range, cancelled: boolean) => void;
+	// Touch handles in place of the range grippers (see lib/touch-handles.ts)
+	touchHandles?: boolean;
+	// Changes when the content moved under a held range drag without a scroll (an EPUB
+	// page turn), so the drag re-reads the text under the finger
+	contentShift?: number;
+	// The finger's position during a range drag, client coordinates
+	onResizeMove?: (clientX: number, clientY: number) => void;
 };
 
 let HighlightOrUnderline: React.FC<HighlightOrUnderlineProps> = (props) => {
-	let { annotation, selected, singleSelection, onPointerDown, onPointerUp, onContextMenu, onDragStart, onResizeStart, onResizeEnd, widgetContainer } = props;
+	let { annotation, selected, singleSelection, onPointerDown, onPointerUp, onContextMenu, onDragStart, onResizeStart, onResizeEnd, onResizeMove, touchHandles, contentShift, widgetContainer } = props;
 	let [isResizing, setResizing] = useState(false);
 	let [resizedRange, setResizedRange] = useState(annotation.range);
 
@@ -419,12 +430,15 @@ let HighlightOrUnderline: React.FC<HighlightOrUnderlineProps> = (props) => {
 			<Resizer
 				annotation={annotation}
 				highlightRects={rects}
+				touchHandles={touchHandles}
+				contentShift={contentShift}
 				onResizeStart={handleResizeStart}
 				onResizeEnd={handleResizeEnd}
 				onResize={handleResize}
+				onResizeMove={onResizeMove}
 			/>
 		);
-	}, [allowResize, annotation, handleResize, handleResizeEnd, handleResizeStart, rects]);
+	}, [allowResize, annotation, contentShift, handleResize, handleResizeEnd, handleResizeStart, onResizeMove, rects, touchHandles]);
 
 	if (!rects.length) {
 		return null;
@@ -447,8 +461,14 @@ let HighlightOrUnderline: React.FC<HighlightOrUnderlineProps> = (props) => {
 		>
 			{path}
 			{foreignObjects}
-			{resizer}
+			{!touchHandles && resizer}
 		</g>
+		{/* Touch handles go in the widget layer: the highlight layer blends (multiply), which
+		    would let the text show through them; the PDF view's are opaque */}
+		{touchHandles && widgetContainer && resizer && ReactDOM.createPortal(
+			<g fill={annotation.color}>{resizer}</g>,
+			widgetContainer
+		)}
 		{widgetContainer && ((selected && !isResizing) || commentIconPosition) && ReactDOM.createPortal(
 			<>
 				{selected && !isResizing && (
@@ -474,6 +494,9 @@ type HighlightOrUnderlineProps = {
 	onDragStart?: (annotation: DisplayedAnnotation, dataTransfer: DataTransfer) => void;
 	onResizeStart?: (annotation: DisplayedAnnotation) => void;
 	onResizeEnd?: (annotation: DisplayedAnnotation, range: Range, cancelled: boolean) => void;
+	onResizeMove?: (clientX: number, clientY: number) => void;
+	touchHandles?: boolean;
+	contentShift?: number;
 	widgetContainer: Element | null;
 };
 
@@ -642,20 +665,28 @@ type SplitSelectionBorderProps = {
 };
 
 const Resizer: React.FC<ResizerProps> = (props) => {
-	let { annotation, highlightRects, onResize, onResizeEnd, onResizeStart } = props;
+	let { annotation, highlightRects, touchHandles, contentShift, onResize, onResizeEnd, onResizeStart, onResizeMove } = props;
 
 	let [resizingSide, setResizingSide] = useState<false | 'start' | 'end'>(false);
+	// Touch handles: added to the finger's position on every move, so the drag aims at the
+	// middle of the line at the handle's tip, as it did when the finger came down
+	let dragOffset = useRef<[number, number]>([0, 0]);
 	let [pointerCapture, setPointerCapture] = useState<{ elem: Element, pointerId: number } | null>(null);
 	let [lastPointerMove, setLastPointerMove] = useState<React.PointerEvent | null>(null);
 
 	let isCoarsePointer = window.matchMedia('(pointer: coarse').matches;
 	let size = isCoarsePointer ? 6 : 3;
 
-	let handlePointerDown = useCallback((event: React.PointerEvent) => {
+	let handlePointerDown = useCallback((event: React.PointerEvent, handle?: TouchHandle) => {
 		if (event.button !== 0) {
 			return;
 		}
 		event.preventDefault();
+		let view = event.view as unknown as Window;
+		dragOffset.current = handle
+			// Handles are in page coordinates, the pointer in client coordinates
+			? [handle.target[0] - view.scrollX - event.clientX, handle.target[1] - view.scrollY - event.clientY]
+			: [0, 0];
 		(event.target as Element).setPointerCapture(event.pointerId);
 	}, []);
 
@@ -705,7 +736,9 @@ const Resizer: React.FC<ResizerProps> = (props) => {
 	}, [win, handleKeyDown]);
 
 	let handlePointerMove = useCallback((event: React.PointerEvent) => {
-		let { clientX, clientY } = event;
+		onResizeMove?.(event.clientX, event.clientY);
+		let clientX = event.clientX + dragOffset.current[0];
+		let clientY = event.clientY + dragOffset.current[1];
 		let isStart = resizingSide === 'start';
 		let pos = caretPositionFromPoint(event.view.document, clientX, clientY);
 		if (pos) {
@@ -757,7 +790,17 @@ const Resizer: React.FC<ResizerProps> = (props) => {
 		if (win) {
 			setLastPointerMove(event);
 		}
-	}, [annotation, doc, onResize, resizingSide, win]);
+	}, [annotation, doc, onResize, onResizeMove, resizingSide, win]);
+
+	// The content moved under a finger that holds still without scrolling (an EPUB page
+	// turned during the drag): read the text under the finger again
+	useEffect(() => {
+		if (resizingSide && lastPointerMove) {
+			handlePointerMove(lastPointerMove);
+		}
+		// Only when the content moves, not on every move
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [contentShift]);
 
 	useEffect(() => {
 		if (!win || !resizingSide || !lastPointerMove) {
@@ -792,6 +835,32 @@ const Resizer: React.FC<ResizerProps> = (props) => {
 
 	let vert = isVertical(annotation.range.commonAncestorContainer);
 	let rtl = isRTL(annotation.range.commonAncestorContainer);
+
+	if (touchHandles) {
+		// Teardrops in the annotation's colour, as the PDF view draws them, each with an
+		// invisible circle a fingertip can hit
+		return <>
+			{getRangeHandles(highlightRects, { vertical: vert, rtl }).map(handle => (
+				<g key={handle.which} className="touch-handle">
+					<path d={handle.path} fill={annotation.color}/>
+					<circle
+						cx={handle.center[0]}
+						cy={handle.center[1]}
+						r={HANDLE_HIT_RADIUS}
+						fill="transparent"
+						className="resizer inherit-pointer-events"
+						onPointerDown={event => handlePointerDown(event, handle)}
+						onPointerUp={handlePointerUp}
+						onPointerCancel={handlePointerUp}
+						onPointerMove={resizingSide == handle.which ? (event => handlePointerMove(event)) : undefined}
+						onGotPointerCapture={event => handleGotPointerCapture(event, handle.which)}
+						onLostPointerCapture={handleLostPointerCapture}
+					/>
+				</g>
+			))}
+		</>;
+	}
+
 	let startRect = highlightRects[0];
 	let endRect = highlightRects[highlightRects.length - 1];
 	return <>
@@ -829,9 +898,12 @@ Resizer.displayName = 'Resizer';
 type ResizerProps = {
 	annotation: DisplayedAnnotation;
 	highlightRects: DOMRect[];
+	touchHandles?: boolean;
+	contentShift?: number;
 	onResizeStart: (annotation: DisplayedAnnotation) => void;
 	onResizeEnd: (annotation: DisplayedAnnotation, cancelled: boolean) => void;
 	onResize: (annotation: DisplayedAnnotation, range: Range) => void;
+	onResizeMove?: (clientX: number, clientY: number) => void;
 };
 
 let CommentIcon = React.forwardRef<SVGSVGElement, CommentIconProps>((props, ref) => {
