@@ -6,6 +6,8 @@ import {
 	getWordSelectionRanges,
 } from './selection';
 import { findGlyphNear, getHandle, hitTestHandles } from './touch-selection-handles.mjs';
+import { TouchMagnifier } from './touch-magnifier';
+import { SELECTION_COLOR } from '../common/defines';
 
 // Touch text selection for mobile PDF views in 'reader' mode (PDFView's
 // touchTextSelection option): the reader selects from its own glyph boxes instead of
@@ -26,6 +28,9 @@ import { findGlyphNear, getHandle, hitTestHandles } from './touch-selection-hand
 // A selected highlight or underline gets the same handles, in its colour, in place of
 // the reader's 2 px range grippers (a mouse target): dragging one changes the
 // annotation's range through the view's updateAnnotationRange action.
+//
+// During any of these drags a magnifier above the finger shows the text at the drag
+// point (touch-magnifier.js).
 
 // Android's default long-press timeout is 400-500 ms
 const LONG_PRESS_DELAY = 450;
@@ -35,6 +40,8 @@ const LONG_PRESS_SLOP = 8;
 const LONG_PRESS_REACH = 12;
 // Quiet time after which a scroll counts as over
 const SCROLL_SETTLE_DELAY = 250;
+// How far from the drag point the magnifier looks for the line it shows, CSS px
+const MAGNIFIER_REACH = 40;
 
 export class PDFTouchTextSelection {
 	constructor(view) {
@@ -42,11 +49,13 @@ export class PDFTouchTextSelection {
 		this._win = view._iframeWindow;
 		this._press = null;
 		this._lastMove = null;
+		this._magnifier = new TouchMagnifier(this._win);
 	}
 
 	destroy() {
 		this._cancelLongPress();
 		this._win.clearTimeout(this._scrollEndTimeout);
+		this._magnifier.destroy();
 	}
 
 	get _enabled() {
@@ -100,6 +109,7 @@ export class PDFTouchTextSelection {
 			this._cancelLongPress();
 		}
 		this._lastMove = null;
+		this._magnifier.hide();
 	}
 
 	handleScroll() {
@@ -318,6 +328,72 @@ export class PDFTouchTextSelection {
 		}
 		view._autoScroll.enable();
 		view._render();
+		this.updateMagnifier({ clientX: handle.target[0], clientY: handle.target[1] }, event);
+	}
+
+	// Shows the magnifier for a touch drag aiming at `pointer` (client coordinates, the
+	// drag target) with the finger at `finger`; hides it if there's no text there
+	updateMagnifier(pointer, finger) {
+		let view = this._view;
+		let action = view.action;
+		if (!action?.touch) {
+			this._magnifier.hide();
+			return;
+		}
+		let position = view.pointerEventToPosition(pointer);
+		if (!position) {
+			// Between pages: keep showing the last line
+			return;
+		}
+		let { pageIndex } = position;
+		let chars = view._pdfPages[pageIndex]?.chars;
+		let pages = this._win.PDFViewerApplication.pdfViewer._pages;
+		let page = pages[pageIndex];
+		if (!chars || !page?.viewport) {
+			return;
+		}
+		let index = findGlyphNear(chars, position.rects[0].slice(0, 2), MAGNIFIER_REACH / page.viewport.scale);
+		if (index < 0) {
+			this._magnifier.hide();
+			return;
+		}
+		let toClient = (pageIndex, pdfRect) => {
+			let { div, viewport } = pages[pageIndex];
+			let base = div.getBoundingClientRect();
+			let [x1, y1, x2, y2] = viewport.convertToViewportRectangle(pdfRect);
+			return [
+				base.left + Math.min(x1, x2), base.top + Math.min(y1, y2),
+				base.left + Math.max(x1, x2), base.top + Math.max(y1, y2),
+			];
+		};
+		let glyph = toClient(pageIndex, chars[index].rect);
+		// What the selection covers, drawn over the canvas copy
+		let rects = [];
+		let addPosition = (position, color) => {
+			for (let rect of position.rects || []) {
+				rects.push({ rect: toClient(position.pageIndex, rect), color });
+			}
+			for (let rect of position.nextPageRects || []) {
+				rects.push({ rect: toClient(position.pageIndex + 1, rect), color });
+			}
+		};
+		if (action.type === 'updateAnnotationRange') {
+			addPosition(action.annotation.position, action.annotation.color);
+		}
+		else {
+			for (let range of view._selectionRanges) {
+				if (!range.collapsed) {
+					addPosition(range.position, SELECTION_COLOR);
+				}
+			}
+		}
+		this._magnifier.show({
+			point: { x: pointer.clientX, y: pointer.clientY },
+			line: { top: glyph[1], bottom: glyph[3] },
+			fingerY: finger.clientY,
+			pageDiv: page.div,
+			rects,
+		});
 	}
 
 	_cancelLongPress() {
@@ -372,5 +448,7 @@ export class PDFTouchTextSelection {
 		view._onSetSelectionPopup();
 		view._autoScroll.enable();
 		view._render();
+		let finger = { clientX: press.x, clientY: press.y };
+		this.updateMagnifier(finger, finger);
 	}
 }

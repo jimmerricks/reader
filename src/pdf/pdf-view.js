@@ -3773,6 +3773,9 @@ class PDFView {
 			// Use text cursor once action is triggered
 			this.updateCursor(action);
 			action.triggered = true;
+			if (action.touch) {
+				this._touchTextSelection?.updateMagnifier(pointer, event);
+			}
 		}
 		else if (action.type === 'resize') {
 			if (action.annotation.type === 'ink') {
@@ -3946,6 +3949,9 @@ class PDFView {
 			}
 			if (this._selectionRanges.length && !this._selectionRanges[0].collapsed) {
 				action.triggered = true;
+			}
+			if (action.touch) {
+				this._touchTextSelection?.updateMagnifier(pointer, event);
 			}
 		}
 		else if (action.type === 'moveAndDrag' && (dragging || this._touchTransform)) {
