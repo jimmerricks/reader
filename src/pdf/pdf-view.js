@@ -982,6 +982,8 @@ class PDFView {
 			this._setSelectionRanges();
 		}
 		this._iframeWindow.getSelection()?.removeAllRanges();
+		// The selection (and touch handles) are drawn in the page overlay
+		this._render();
 	}
 
 	navigateToSDTBlock(sdtData, blockIndex) {

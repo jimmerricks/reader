@@ -738,7 +738,8 @@ test('PDF text-layer and annotation selection changes stay synchronized with nat
 	assert.equal(clears, 2);
 	assert.equal(domClears, 1);
 	assert.deepEqual(view._selectedAnnotationIDs, ['annotation']);
-	assert.equal(renders, 1);
+	// clearSelection() and setSelectedAnnotationIDs() each redraw the page overlay
+	assert.equal(renders, 2);
 	assert.equal(popups, 1);
 });
 

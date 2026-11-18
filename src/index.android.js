@@ -180,6 +180,12 @@ window.finishTextAnnotationEditing = () => {
 	return window._view?.finishTextAnnotationEditing() || false;
 };
 
+// Clears the text selection, e.g. after the host made an annotation from it with the
+// selection popup (as the desktop's highlight/underline shortcuts do)
+window.clearSelection = () => {
+	window._view.clearSelection();
+};
+
 window.addAnnotation = (options) => {
 	const annotation = JSON.parse(decodeBase64(options.annotation));
 	log("Add annotation: " + annotation.type);

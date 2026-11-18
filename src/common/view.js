@@ -620,6 +620,10 @@ class View {
 		return this._annotationManager.addAnnotation(annotation);
 	}
 
+	clearSelection() {
+		this._activeView?.clearSelection?.();
+	}
+
 	updateAnnotations(annotations) {
 		this._saveImmediately(() => this._annotationManager.updateAnnotations(annotations));
 	}
