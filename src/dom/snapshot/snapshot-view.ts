@@ -42,6 +42,7 @@ import { detectLang, sampleMiddle } from '../../common/lib/detect-lang';
 import { normalizeMetadataLanguage } from '../../common/read-aloud/lang';
 import type { StructuredDocumentText } from '../../../structured-document-text/schema';
 import { getBlockNodeByRef } from "../../common/sdt/position-mapper";
+import { releaseScrollLock } from "./scroll-lock";
 import { imageElementToDataURL } from "../common/lib/sdt-image";
 
 class SnapshotView extends DOMView<SnapshotViewState, SnapshotViewData> {
@@ -126,6 +127,8 @@ class SnapshotView extends DOMView<SnapshotViewState, SnapshotViewData> {
 	}
 
 	protected override _handleIFrameLoaded() {
+		releaseScrollLock(this._iframeDocument);
+
 		let maxRules = this._options.preview ? 100 : 500;
 		let numRules = 0;
 
