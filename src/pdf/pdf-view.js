@@ -70,6 +70,7 @@ import { History } from '../common/lib/history';
 import { getPageBlockSpan } from '../../structured-document-text/src/pages';
 import { createSDTBlockCropProvider } from './lib/sdt-block-crops';
 import { PDFNativeTextSelection } from './native-text-selection';
+import { PDFTouchTextSelection } from './touch-text-selection';
 import { PDFDocumentData } from './pdf-document-data.mjs';
 import { PDFSearchController } from './pdf-search-controller.mjs';
 import { getPageScrollTarget, getScrollTarget } from './scroll-target.mjs';
@@ -211,6 +212,7 @@ class PDFView {
 		this._pendingBackdropTap = null;
 		this._suppressCompatibilityMouseUntil = 0;
 		this._nativeTextSelection = null;
+		this._touchTextSelection = null;
 
 		this._iframe = document.createElement('iframe');
 		this._iframe.style.width = '100%';
@@ -355,6 +357,7 @@ class PDFView {
 						return;
 					}
 					this._scrolling = true;
+					this._touchTextSelection?.handleScroll();
 					clearTimeout(this._scrollTimeout);
 					this._scrollTimeout = setTimeout(() => {
 						this._scrolling = false;
@@ -471,6 +474,9 @@ class PDFView {
 		});
 		if (this._mobile && this._touchTextSelectionMode === 'native') {
 			this._nativeTextSelection = new PDFNativeTextSelection(this);
+		}
+		else if (this._mobile) {
+			this._touchTextSelection = new PDFTouchTextSelection(this);
 		}
 
 		await this._iframeWindow.PDFViewerApplication.initializedPromise;
@@ -1156,6 +1162,7 @@ class PDFView {
 		this._resolvePageLabels();
 		this._overlayPopupDelayer.destroy();
 		this._nativeTextSelection?.destroy();
+		this._touchTextSelection?.destroy();
 		this._clearPendingBackdropTap();
 		clearTimeout(this._penActiveTimeout);
 	}
@@ -3306,6 +3313,9 @@ class PDFView {
 		if (this._nativeTextSelection?.handlePointerDown(event)) {
 			return;
 		}
+		if (this._touchTextSelection?.handlePointerDown(event)) {
+			return;
+		}
 		if (doubleTap) {
 			this._iframeWindow.clearTimeout(this._pendingBackdropTap.timeout);
 		}
@@ -3615,6 +3625,7 @@ class PDFView {
 
 	_handlePointerMove(event) {
 		if (!this._isForeignPointer(event)) {
+			this._touchTextSelection?.handlePointerMove(event);
 			this._handlePointerMoveThrottled(event);
 		}
 	}
@@ -3629,7 +3640,8 @@ class PDFView {
 		this._creationTimeout = null;
 
 		// Ownership can change while this move is queued.
-		if (this._scrolling || this._isForeignPointer(event)) {
+		// A touch selection drag keeps going while auto-scroll moves the page
+		if (this._scrolling && !this.action?.touch || this._isForeignPointer(event)) {
 			return;
 		}
 
@@ -3704,6 +3716,9 @@ class PDFView {
 		let action = this.action;
 		if (!action) {
 			return;
+		}
+		if (action.touch) {
+			this._autoScroll.trackTouch(event.clientX, event.clientY);
 		}
 		if (this._touchTransform) {
 			if (event.pointerId !== this._touchTransform.pointerID) {
@@ -4062,6 +4077,7 @@ class PDFView {
 	_handlePointerUp(event) {
 		let doubleTap = !!this._pointerDownTap?.doubleTap;
 		this._nativeTextSelection?.handlePointerUp();
+		this._touchTextSelection?.handlePointerUp(event);
 		if (this._nativeTextSelection?.shouldDeferEvent(event)) {
 			if (doubleTap) {
 				this._clearPendingBackdropTap();
@@ -4263,10 +4279,25 @@ class PDFView {
 							let annotation = this._getAnnotationFromSelectionRanges(this._selectionRanges, 'highlight');
 							annotation.pageLabel = this._getPageLabel(annotation.position.pageIndex, true);
 							this._onSetSelectionPopup({ rect, annotation });
-							setTextLayerSelection(this._iframeWindow, this._selectionRanges);
+							// A touch selection lives in the reader only: a DOM selection in
+							// the text layer could bring up the WebView's own handles
+							if (!action.touch) {
+								setTextLayerSelection(this._iframeWindow, this._selectionRanges);
+							}
 						}
 					}
 				}
+			}
+			// A tap beside a touch selection clears it (a scroll ends in pointercancel)
+			if (action?.type === 'none' && this._touchTextSelection
+					&& event.pointerType === 'touch'
+					&& !this._isSelectionCollapsed()
+					&& this._pointerDownTap
+					&& Math.hypot(event.clientX - this._pointerDownTap.x, event.clientY - this._pointerDownTap.y) <= 10) {
+				this._setSelectionRanges();
+			}
+			if (action?.touch) {
+				this._autoScroll.disable();
 			}
 			this.action = null;
 			this.pointerDownPosition = null;
@@ -4304,6 +4335,7 @@ class PDFView {
 
 	_handlePointerCancel(event) {
 		this._nativeTextSelection?.handlePointerUp();
+		this._touchTextSelection?.handlePointerUp(event);
 		// Chrome cancels the pointer stream when a native drag operation
 		// starts, but the drag events keep driving the current action
 		if (this._dragging) {
