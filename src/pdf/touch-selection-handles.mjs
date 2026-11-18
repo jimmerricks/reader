@@ -91,7 +91,20 @@ export function getHandlePath(handle) {
 	let circle = `M${round(cx - r)} ${round(cy)}`
 		+ `A${round(r)} ${round(r)} 0 1 0 ${round(cx + r)} ${round(cy)}`
 		+ `A${round(r)} ${round(r)} 0 1 0 ${round(cx - r)} ${round(cy)}Z`;
-	let square = handle.square.map((p, i) => `${i ? 'L' : 'M'}${round(p[0])} ${round(p[1])}`).join('') + 'Z';
+	// Both parts must wind the same way, or the nonzero fill leaves a hole where
+	// they overlap. The arcs run counterclockwise on screen (negative shoelace area
+	// with y down), so the square must too
+	let points = handle.square;
+	let area = 0;
+	for (let i = 0; i < points.length; i++) {
+		let [x1, y1] = points[i];
+		let [x2, y2] = points[(i + 1) % points.length];
+		area += x1 * y2 - x2 * y1;
+	}
+	if (area > 0) {
+		points = points.slice().reverse();
+	}
+	let square = points.map((p, i) => `${i ? 'L' : 'M'}${round(p[0])} ${round(p[1])}`).join('') + 'Z';
 	return circle + square;
 }
 

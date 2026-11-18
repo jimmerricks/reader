@@ -46,9 +46,16 @@ test('handles hang below the line, outside the selection', () => {
 	assert.deepEqual(end.target, [300, 60]);
 });
 
-test('handle path is a closed circle plus its square', () => {
-	let path = getHandlePath(getHandle(LINE, 0, 'end', 10));
-	assert.equal(path, 'M300 80A10 10 0 1 0 320 80A10 10 0 1 0 300 80ZM300 70L310 70L310 80L300 80Z');
+test('handle path: circle plus square, both wound the same way', () => {
+	// The end handle's square comes out clockwise and is reversed to match the arcs
+	assert.equal(
+		getHandlePath(getHandle(LINE, 0, 'end', 10)),
+		'M300 80A10 10 0 1 0 320 80A10 10 0 1 0 300 80ZM300 80L310 80L310 70L300 70Z'
+	);
+	assert.equal(
+		getHandlePath(getHandle(LINE, 0, 'start', 10)),
+		'M80 80A10 10 0 1 0 100 80A10 10 0 1 0 80 80ZM100 70L90 70L90 80L100 80Z'
+	);
 });
 
 test('hit test takes the nearest handle within the radius', () => {
