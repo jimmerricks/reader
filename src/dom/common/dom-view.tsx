@@ -1020,10 +1020,41 @@ abstract class DOMView<State extends DOMViewState, Data> {
 				this._options.onSetAnnotationPopup();
 				return;
 			}
-			domRect = this._clientRectToViewportRect(range.getBoundingClientRect());
+			domRect = this._clientRectToViewportRect(this._getOnScreenClientRect(range));
 		}
 		let rect: ArrayRect = [domRect.left, domRect.top, domRect.right, domRect.bottom];
 		this._options.onSetAnnotationPopup({ rect, annotation });
+	}
+
+	/**
+	 * The bounding box of the part of a range that is on screen, client coordinates; the
+	 * whole range's if none of it is. A range across EPUB pages (columns) has a bounding
+	 * box as wide as all of them, so a popup placed by it lands off screen or over text.
+	 */
+	protected _getOnScreenClientRect(range: Range): DOMRect {
+		let width = this._iframeWindow.innerWidth;
+		let height = this._iframeWindow.innerHeight;
+		let left = Infinity;
+		let top = Infinity;
+		let right = -Infinity;
+		let bottom = -Infinity;
+		for (let rect of range.getClientRects()) {
+			let l = Math.max(0, rect.left);
+			let t = Math.max(0, rect.top);
+			let r = Math.min(width, rect.right);
+			let b = Math.min(height, rect.bottom);
+			if (l >= r || t >= b) {
+				continue;
+			}
+			left = Math.min(left, l);
+			top = Math.min(top, t);
+			right = Math.max(right, r);
+			bottom = Math.max(bottom, b);
+		}
+		if (left === Infinity) {
+			return range.getBoundingClientRect();
+		}
+		return new DOMRect(left, top, right - left, bottom - top);
 	}
 
 	/**
