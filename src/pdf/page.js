@@ -22,8 +22,11 @@ import {
 	SELECTION_COLOR
 } from '../common/defines';
 import { getRectRotationOnText } from './selection';
+import { getHandlePath } from './touch-selection-handles.mjs';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+// Touch selection handles: Android's selection-handle blue
+const TOUCH_HANDLE_COLOR = '#1a73e8';
 
 // Note icon geometry, shared by the SVG and canvas renderers
 const NOTE_ICON_SIZE = 24;
@@ -630,6 +633,19 @@ export default class Page {
 		}
 	}
 
+	// Handles of a touch selection ('reader' touch selection mode), drawn from the
+	// same glyph rects as the selection
+	_pushTouchHandles(items) {
+		let handles = this._layer._touchTextSelection?.getHandles(this._pageIndex) || [];
+		for (let handle of handles) {
+			items.push({
+				kind: 'path',
+				d: getHandlePath(handle),
+				fill: handle.color || TOUCH_HANDLE_COLOR,
+			});
+		}
+	}
+
 	_pushSelection(items) {
 		let layer = this._layer;
 		if (layer._selectionRanges.length && !layer._selectionRanges[0].collapsed && ['highlight', 'underline'].includes(layer._tool.type)) {
@@ -764,6 +780,7 @@ export default class Page {
 		this._pushSelectedOutlines(items, annotations);
 		this._pushRangeGrippers(items, annotations);
 		this._pushSelection(items);
+		this._pushTouchHandles(items);
 		this._pushAction(items);
 		this._pushHighlightedPosition(items, this._layer._readAloudHighlightedPosition, READ_ALOUD_ACTIVE_SEGMENT_COLOR);
 		let sentencePosition = this._layer._readAloudSentenceHighlightedPosition;

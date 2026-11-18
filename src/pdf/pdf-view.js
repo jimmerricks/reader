@@ -3728,12 +3728,22 @@ class PDFView {
 				return;
 			}
 		}
-		let originalPagePosition = this.pointerEventToAltPosition(event, this.pointerDownPosition.pageIndex);
-		let position = this.pointerEventToPosition(event);
+		// A touch handle drag aims at the handle's text, not under the finger
+		let pointer = action.offset
+			? { clientX: event.clientX + action.offset[0], clientY: event.clientY + action.offset[1] }
+			: event;
+		let originalPagePosition = this.pointerEventToAltPosition(pointer, this.pointerDownPosition.pageIndex);
+		let position = this.pointerEventToPosition(pointer);
 		if (!position && action.type === 'moveAndDrag') {
 			action.position = null;
 			action.triggered = false;
 			this._render();
+			return;
+		}
+		// A touch handle over no page (between pages, past the edge): keep the
+		// selection. The fallback below would measure from the page the drag began
+		// on and snap the end back to it
+		if (!position && action.offset) {
 			return;
 		}
 		if (!position) {
@@ -3905,7 +3915,12 @@ class PDFView {
 		}
 		else if (action.type === 'selectText') {
 			if (action.mode === 'chars') {
-				this._selectionRanges = getModifiedSelectionRanges(this._pdfPages, this._selectionRanges, position);
+				let selectionRanges = getModifiedSelectionRanges(this._pdfPages, this._selectionRanges, position);
+				// A handle drag never collapses the selection: its handles would vanish
+				// under the finger. The end stays put until the finger moves on
+				if (!action.offset || selectionRanges.length && !selectionRanges[0].collapsed) {
+					this._selectionRanges = selectionRanges;
+				}
 			}
 			else if (action.mode === 'words') {
 				this._selectionRanges = getWordSelectionRanges(this._pdfPages, this.pointerDownPosition, position);
