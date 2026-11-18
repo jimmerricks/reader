@@ -122,6 +122,9 @@ export type ViewStats = {
 	pageLabel?: string;
 	pagesCount?: number;
 	usePhysicalPageNumbers?: boolean;
+	// Paginated EPUB: the screen shown within the current section and the section's screen count
+	sectionScreenIndex?: number;
+	sectionScreensCount?: number;
 	canCopy: boolean;
 	canZoomOut: boolean;
 	canZoomIn: boolean;

@@ -56,6 +56,14 @@ export interface Flow {
 	 */
 	canResizeWidthInPlace(newWidth: number): boolean;
 
+	/**
+	 * The screen now showing within the current section, and how many screens the section fills at
+	 * the current size, scale and font. Null when the flow has no screens (scrolled flow). Unlike page
+	 * labels, which come from the book (print pages or fixed-length locations), this is what the reader
+	 * actually pages through.
+	 */
+	getSectionScreen(): { index: number; count: number } | null;
+
 	destroy(): void;
 }
 
@@ -340,6 +348,10 @@ abstract class AbstractFlow implements Flow {
 
 	canResizeWidthInPlace(_newWidth: number): boolean {
 		return false;
+	}
+
+	getSectionScreen(): { index: number; count: number } | null {
+		return null;
 	}
 }
 
@@ -1171,6 +1183,20 @@ export class PaginatedFlow extends AbstractFlow {
 		range.setStart(node, lo);
 		range.collapse(true);
 		return range;
+	}
+
+	override getSectionScreen(): { index: number; count: number } | null {
+		let spread = this._isVertical ? this._spreadHeight : this._spreadWidth;
+		if (!spread) {
+			return null;
+		}
+		let gap = parseFloat(getComputedStyle(this._sectionsContainer).columnGap) || 0;
+		let extent = this._isVertical ? this._sectionsContainer.scrollHeight : this._sectionsContainer.scrollWidth;
+		// The last column has no gap after it, so add one gap before dividing by the spread
+		let count = Math.max(1, Math.round((extent + gap) / spread));
+		let offset = this._isVertical ? this._offsetTop : this._offsetLeft;
+		let index = Math.min(count - 1, Math.max(0, Math.round(offset / spread)));
+		return { index, count };
 	}
 
 	setSpreadMode(spreadMode: SpreadMode) {

@@ -1007,11 +1007,14 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 		let pageLabel = startRange && this.pageMapping.getPageLabel(startRange);
 		let canNavigateToPreviousPage = this.flow.canNavigateToPreviousPage();
 		let canNavigateToNextPage = this.flow.canNavigateToNextPage();
+		let sectionScreen = this._isFixedLayout ? null : this.flow.getSectionScreen();
 		let viewStats: ViewStats = {
 			pageIndex: pageIndex ?? undefined,
 			pageLabel: pageLabel ?? '',
 			pagesCount: this.pageMapping.length,
 			usePhysicalPageNumbers: this.pageMapping.isPhysical,
+			sectionScreenIndex: sectionScreen?.index,
+			sectionScreensCount: sectionScreen?.count,
 			canCopy: !!this._selectedAnnotationIDs.length || !(this._iframeWindow.getSelection()?.isCollapsed ?? true),
 			canZoomIn: this.scale === undefined || this.scale < this.MAX_SCALE,
 			canZoomOut: this.scale === undefined || this.scale > this.MIN_SCALE,
