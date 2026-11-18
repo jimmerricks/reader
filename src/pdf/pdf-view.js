@@ -3427,8 +3427,15 @@ class PDFView {
 			this._openAnnotationPopup();
 		}
 
-		// Deselect annotations, but only if shift isn't pressed which means doing text selection
-		if (selectAnnotations && !selectAnnotations.length && !shift && action.type !== 'text') {
+		// Deselect annotations, but only if shift isn't pressed which means doing text selection.
+		// Not for a touch while a touch selection exists: no annotation is selected then,
+		// and deselecting would clear the selection at the start of every scroll (a tap
+		// beside it clears it on release instead)
+		let keepTouchSelection = !!this._touchTextSelection
+			&& event.pointerType === 'touch'
+			&& !this._isSelectionCollapsed();
+		if (selectAnnotations && !selectAnnotations.length && !shift && action.type !== 'text'
+				&& !keepTouchSelection) {
 			this._onSelectAnnotations([], event);
 		}
 
