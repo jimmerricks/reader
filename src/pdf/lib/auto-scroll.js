@@ -2,8 +2,11 @@
 const MAX_VELOCITY = 500;
 const SENSITIVITY = 3;
 const MARGIN = 25;
-// A finger rarely gets past the screen edge, so the band is wider and faster
-const TOUCH_MARGIN = 48;
+// A finger rarely gets past the screen edge, so the band above and below is wider
+// and faster. Sideways it stays narrow: on a zoomed page, lines often end near
+// the screen edge, and a drag to a line end mustn't scroll the page under it
+const TOUCH_MARGIN_X = 12;
+const TOUCH_MARGIN_Y = 48;
 const TOUCH_SENSITIVITY = 8;
 
 export class AutoScroll {
@@ -48,26 +51,26 @@ export class AutoScroll {
 			this.disable();
 			return;
 		}
-		this._track(event.clientX, event.clientY, MARGIN, SENSITIVITY);
+		this._track(event.clientX, event.clientY, MARGIN, MARGIN, SENSITIVITY);
 	}
 
 	// Touch drags fire no mousemove: their handlers pass the finger's client
 	// position here
 	trackTouch(clientX, clientY) {
-		this._track(clientX, clientY, TOUCH_MARGIN, TOUCH_SENSITIVITY);
+		this._track(clientX, clientY, TOUCH_MARGIN_X, TOUCH_MARGIN_Y, TOUCH_SENSITIVITY);
 	}
 
-	_track(clientX, clientY, margin, sensitivity) {
+	_track(clientX, clientY, marginX, marginY, sensitivity) {
 		if (!this._enabled) {
 			return;
 		}
 		let rect = this._container.getBoundingClientRect();
 		rect = [rect.left, rect.top, rect.right, rect.bottom];
 		rect = [
-			rect[0] + margin,
-			rect[1] + margin,
-			rect[2] - margin,
-			rect[3] - margin
+			rect[0] + marginX,
+			rect[1] + marginY,
+			rect[2] - marginX,
+			rect[3] - marginY
 		];
 
 		let p = [clientX, clientY];
