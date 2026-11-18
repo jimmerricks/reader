@@ -8,10 +8,19 @@
 // teardrop handles whose tip is the glyph edge, a touch radius well above the
 // drawn size, and a drag that keeps the finger's offset from the handle.
 
-// Drawn radius of a handle's circle, CSS px (≈ dp in a WebView)
-export const HANDLE_RADIUS = 11;
-// A touch this close to a handle's circle centre grabs it
+// Drawn radius of a handle's circle follows the text's size on screen (its line
+// height, CSS px ≈ dp in a WebView), within these bounds: small enough not to cover
+// several lines when zoomed out, big enough to see and not oversized when zoomed in
+export const HANDLE_RADIUS_MIN = 6;
+export const HANDLE_RADIUS_MAX = 14;
+const HANDLE_RADIUS_PER_LINE_HEIGHT = 0.6;
+// A touch this close to a handle's circle centre grabs it. It doesn't shrink with the
+// drawn handle: a fingertip stays the same size
 export const HANDLE_HIT_RADIUS = 26;
+
+export function getHandleRadius(lineHeight) {
+	return Math.min(HANDLE_RADIUS_MAX, Math.max(HANDLE_RADIUS_MIN, lineHeight * HANDLE_RADIUS_PER_LINE_HEIGHT));
+}
 
 // Unit vectors for text at `rotation` degrees in view coordinates: `dir` runs along
 // the text, `down` from the top of a line to its bottom. Rotation follows the
@@ -63,8 +72,11 @@ export function getLineHeight(rect, rotation) {
 // A handle for the start or end of a selection whose first (or last) line rect is
 // `rect`. The circle hangs below the line, outside the selection: a start handle
 // points up and right at its tip, an end handle up and left, as on Android.
-export function getHandle(rect, rotation, which, radius = HANDLE_RADIUS) {
+export function getHandle(rect, rotation, which, radius) {
 	let { dir, down } = getTextAxes(rotation);
+	if (radius === undefined) {
+		radius = getHandleRadius(getLineHeight(rect, rotation));
+	}
 	let tip = getHandleTip(rect, rotation, which);
 	let side = which === 'start' ? -1 : 1;
 	let along = [dir[0] * side * radius, dir[1] * side * radius];

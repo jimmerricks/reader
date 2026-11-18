@@ -5,6 +5,7 @@ import {
 	findGlyphNear,
 	getHandle,
 	getHandlePath,
+	getHandleRadius,
 	getHandleTip,
 	getLineHeight,
 	getTextAxes,
@@ -44,6 +45,15 @@ test('handles hang below the line, outside the selection', () => {
 	// A drag aims at the middle of the line at the tip
 	assert.deepEqual(start.target, [100, 60]);
 	assert.deepEqual(end.target, [300, 60]);
+});
+
+test('handle size follows the line height on screen, within bounds', () => {
+	assert.equal(getHandleRadius(5), 6);
+	assert.equal(getHandleRadius(17), 17 * 0.6);
+	assert.equal(getHandleRadius(60), 14);
+	// Without an explicit radius, a handle takes it from its line
+	assert.equal(getHandle(LINE, 0, 'end').radius, 12);
+	assert.equal(getHandle([0, 0, 100, 4], 0, 'end').radius, 6);
 });
 
 test('handle path: circle plus square, both wound the same way', () => {
