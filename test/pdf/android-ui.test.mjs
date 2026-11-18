@@ -305,6 +305,7 @@ test('native selection maps a PDF.js text layer and falls back to range geometry
 	let { root, setSelection, textLayer, view } = createNativeSelectionFixture();
 	let popups = [];
 	view._setSelectionRanges = PDFView.prototype._setSelectionRanges;
+	view._getSelectionPopupRect = PDFView.prototype._getSelectionPopupRect;
 	view._getAnnotationFromSelectionRanges = PDFView.prototype._getAnnotationFromSelectionRanges;
 	view._getPageLabel = () => '1';
 	view.getClientRectForPopup = () => [1, 2, 3, 4];

@@ -391,7 +391,7 @@ class PDFView {
 					if (this._selectionPopup) {
 						let selectionRange = this._selectionRanges[0];
 						if (selectionRange) {
-							let rect = this.getClientRectForPopup(selectionRange.position);
+							let rect = this._getSelectionPopupRect();
 							this._onSetSelectionPopup({ ...this._selectionPopup, rect });
 						}
 					}
@@ -1855,14 +1855,23 @@ class PDFView {
 	_setSelectionRanges(selectionRanges) {
 		this._selectionRanges = selectionRanges || [];
 		let selectionRange = this._selectionRanges[0];
-		if (selectionRange && !selectionRange.collapsed) {
-			let rect = this.getClientRectForPopup(selectionRange.position);
+		let rect = selectionRange && !selectionRange.collapsed && this._getSelectionPopupRect();
+		if (rect) {
 			let annotation = this._getAnnotationFromSelectionRanges(this._selectionRanges, 'highlight');
 			this._onSetSelectionPopup({ rect, annotation });
 		}
 		else {
 			this._onSetSelectionPopup();
 		}
+	}
+
+	// Where the selection popup goes: around the selection's first page part, or for
+	// a touch selection around all of it that is on screen (null if none is)
+	_getSelectionPopupRect() {
+		if (this._touchTextSelection) {
+			return this._touchTextSelection.getPopupRect();
+		}
+		return this.getClientRectForPopup(this._selectionRanges[0].position);
 	}
 
 	_clearPointerAction() {
@@ -3552,8 +3561,8 @@ class PDFView {
 
 		if (action.selection) {
 			let selectionRange = this._selectionRanges[0];
-			if (selectionRange && !selectionRange.collapsed) {
-				let rect = this.getClientRectForPopup(selectionRange.position);
+			let rect = selectionRange && !selectionRange.collapsed && this._getSelectionPopupRect();
+			if (rect) {
 				let annotation = this._getAnnotationFromSelectionRanges(this._selectionRanges, 'highlight');
 				this._onSetSelectionPopup({ rect, annotation });
 			}
@@ -4325,8 +4334,8 @@ class PDFView {
 					}
 					else {
 						let selectionRange = this._selectionRanges[0];
-						if (selectionRange && !selectionRange.collapsed) {
-							let rect = this.getClientRectForPopup(selectionRange.position);
+						let rect = selectionRange && !selectionRange.collapsed && this._getSelectionPopupRect();
+						if (rect) {
 							let annotation = this._getAnnotationFromSelectionRanges(this._selectionRanges, 'highlight');
 							annotation.pageLabel = this._getPageLabel(annotation.position.pageIndex, true);
 							this._onSetSelectionPopup({ rect, annotation });

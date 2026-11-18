@@ -139,11 +139,8 @@ export class PDFTouchTextSelection {
 			if (view._destroyed || view.action?.touch || view._isSelectionCollapsed()) {
 				return;
 			}
-			let range = view._selectionRanges.find(x => !x.collapsed);
-			let [x1, y1, x2, y2] = view.getClientRectForPopup(range.position);
-			if (x2 > 0 && y2 > 0 && x1 < this._win.innerWidth && y1 < this._win.innerHeight) {
-				view._setSelectionRanges(view._selectionRanges);
-			}
+			// Shows the popup again if any of the selection is on screen
+			view._setSelectionRanges(view._selectionRanges);
 		}, SCROLL_SETTLE_DELAY);
 	}
 
@@ -329,6 +326,42 @@ export class PDFTouchTextSelection {
 		view._autoScroll.enable();
 		view._render();
 		this.updateMagnifier({ clientX: handle.target[0], clientY: handle.target[1] }, event);
+	}
+
+	// The part of the selection on screen, all pages of it, in the iframe's client
+	// coordinates, for placing the selection popup; null if none of it is visible.
+	// (The reader's default places the popup by the selection's first page part,
+	// which can be off screen, or cover the text, for a selection across pages)
+	getPopupRect() {
+		let pages = this._win.PDFViewerApplication.pdfViewer._pages;
+		let rect = null;
+		for (let range of this._view._selectionRanges) {
+			if (range.collapsed) {
+				continue;
+			}
+			let { pageIndex, rects } = range.position;
+			let page = pages[pageIndex];
+			if (!page?.viewport) {
+				continue;
+			}
+			let base = page.div.getBoundingClientRect();
+			for (let pdfRect of rects) {
+				let [x1, y1, x2, y2] = page.viewport.convertToViewportRectangle(pdfRect);
+				let r = [
+					Math.max(0, base.left + Math.min(x1, x2)),
+					Math.max(0, base.top + Math.min(y1, y2)),
+					Math.min(this._win.innerWidth, base.left + Math.max(x1, x2)),
+					Math.min(this._win.innerHeight, base.top + Math.max(y1, y2)),
+				];
+				if (r[0] >= r[2] || r[1] >= r[3]) {
+					continue;
+				}
+				rect = rect
+					? [Math.min(rect[0], r[0]), Math.min(rect[1], r[1]), Math.max(rect[2], r[2]), Math.max(rect[3], r[3])]
+					: r;
+			}
+		}
+		return rect;
 	}
 
 	// Shows the magnifier for a touch drag aiming at `pointer` (client coordinates, the
