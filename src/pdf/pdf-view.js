@@ -3606,6 +3606,8 @@ class PDFView {
 				&& (!this._isPenInUse() || this._pointerDownTap?.pointerType === 'pen')
 			// Or a text selection action is triggered using a pen in the page (not the gray area)
 			|| this.action?.type === 'selectText'
+			// Or a touch selection handle is being dragged
+			|| this.action?.touch
 			// Or a selected annotation is being transformed by touch
 			|| this._touchTransform
 		) {
@@ -3760,7 +3762,12 @@ class PDFView {
 		}
 		let page = position && this.getPageByIndex(position.pageIndex);
 		if (action.type === 'updateAnnotationRange') {
-			action.selectionRanges = getModifiedSelectionRanges(this._pdfPages, action.selectionRanges, position);
+			let selectionRanges = getModifiedSelectionRanges(this._pdfPages, action.selectionRanges, position);
+			// A touch handle never empties the range: its handles would vanish under the finger
+			if (action.offset && (!selectionRanges.length || selectionRanges[0].collapsed)) {
+				return;
+			}
+			action.selectionRanges = selectionRanges;
 			let { sortIndex, position: _position, text } = this._getAnnotationFromSelectionRanges(action.selectionRanges);
 			action.annotation = { ...action.annotation, sortIndex, position: _position, text };
 			// Use text cursor once action is triggered

@@ -581,6 +581,10 @@ export default class Page {
 
 	// Start/end drag handles for the first selected highlight/underline annotation
 	_pushRangeGrippers(items, annotations) {
+		// Touch selection draws its own handles for the range instead
+		if (this._layer._touchTextSelection) {
+			return;
+		}
 		let action = this._layer.action;
 		let selectedAnnotationIDs = this._layer._selectedAnnotationIDs;
 		let annotation = annotations.find(x => x.id === selectedAnnotationIDs[0]);

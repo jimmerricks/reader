@@ -1,4 +1,10 @@
-import { getRectRotationOnText, getSelectionRanges, getWordSelectionRanges } from './selection';
+import {
+	getRectRotationOnText,
+	getReversedSelectionRanges,
+	getSelectionRanges,
+	getSelectionRangesByPosition,
+	getWordSelectionRanges,
+} from './selection';
 import { findGlyphNear, getHandle, hitTestHandles } from './touch-selection-handles.mjs';
 
 // Touch text selection for mobile PDF views in 'reader' mode (PDFView's
@@ -16,6 +22,10 @@ import { findGlyphNear, getHandle, hitTestHandles } from './touch-selection-hand
 // finger's offset from the handle (so the finger doesn't cover the text it moves
 // over), picks the caret before or after a glyph by which half it is over, and can
 // cross onto other pages.
+//
+// A selected highlight or underline gets the same handles, in its colour, in place of
+// the reader's 2 px range grippers (a mouse target): dragging one changes the
+// annotation's range through the view's updateAnnotationRange action.
 
 // Android's default long-press timeout is 400-500 ms
 const LONG_PRESS_DELAY = 450;
@@ -136,7 +146,7 @@ export class PDFTouchTextSelection {
 		}
 		let ranges = view._selectionRanges.filter(range => !range.collapsed);
 		if (!ranges.length) {
-			return [];
+			return this._getAnnotationHandles(pageIndex);
 		}
 		let handles = [];
 		let first = ranges[0];
@@ -152,6 +162,48 @@ export class PDFTouchTextSelection {
 			let handle = this._getHandle(page, rect, which);
 			if (handle) {
 				handles.push({ ...handle, pageIndex: page, kind: 'selection' });
+			}
+		}
+		return handles;
+	}
+
+	// The selected highlight or underline (as it is being changed, during a drag)
+	_getRangeAnnotation() {
+		let view = this._view;
+		if (view.action?.type === 'updateAnnotationRange') {
+			return view.action.annotation;
+		}
+		if (view._selectedAnnotationIDs.length !== 1 || view._readOnly) {
+			return null;
+		}
+		let annotation = view._annotations.find(x => x.id === view._selectedAnnotationIDs[0]);
+		if (!annotation || annotation.readOnly || !['highlight', 'underline'].includes(annotation.type)) {
+			return null;
+		}
+		return annotation;
+	}
+
+	_getAnnotationHandles(pageIndex) {
+		let annotation = this._getRangeAnnotation();
+		if (!annotation) {
+			return [];
+		}
+		let { position } = annotation;
+		let ends = [['start', position.pageIndex, position.rects[0]]];
+		if (position.nextPageRects) {
+			ends.push(['end', position.pageIndex + 1, position.nextPageRects.at(-1)]);
+		}
+		else {
+			ends.push(['end', position.pageIndex, position.rects.at(-1)]);
+		}
+		let handles = [];
+		for (let [which, page, rect] of ends) {
+			if (!rect || pageIndex !== undefined && page !== pageIndex) {
+				continue;
+			}
+			let handle = this._getHandle(page, rect, which);
+			if (handle) {
+				handles.push({ ...handle, pageIndex: page, kind: 'annotation', annotation, color: annotation.color });
 			}
 		}
 		return handles;
@@ -191,6 +243,25 @@ export class PDFTouchTextSelection {
 			return false;
 		}
 		let view = this._view;
+		let offset = [handle.target[0] - event.clientX, handle.target[1] - event.clientY];
+		if (handle.kind === 'annotation') {
+			// As the reader's range grippers do: the dragged end is the head
+			let selectionRanges = getSelectionRangesByPosition(view._pdfPages, handle.annotation.position, { applyFlow: false });
+			if (!selectionRanges.length) {
+				return false;
+			}
+			if (handle.which === 'start') {
+				selectionRanges = getReversedSelectionRanges(selectionRanges);
+			}
+			this._beginDrag(event, handle, {
+				type: 'updateAnnotationRange',
+				selectionRanges,
+				annotation: handle.annotation,
+				touch: true,
+				offset,
+			});
+			return true;
+		}
 		let ranges = view._selectionRanges.filter(range => !range.collapsed);
 		let first = ranges[0];
 		let last = ranges.at(-1);
@@ -208,16 +279,24 @@ export class PDFTouchTextSelection {
 		if (!selectionRanges.length || selectionRanges[0].collapsed) {
 			return false;
 		}
-		view._clearPendingBackdropTap();
 		view._selectionRanges = selectionRanges;
-		view.action = {
+		this._beginDrag(event, handle, {
 			type: 'selectText',
 			mode: 'chars',
 			triggered: true,
 			touch: true,
 			// Added to the finger's position on every move: where the drag aims
-			offset: [handle.target[0] - event.clientX, handle.target[1] - event.clientY],
-		};
+			offset,
+		});
+		// The popup would sit over the text being selected; it comes back on release
+		view._onSetSelectionPopup();
+		return true;
+	}
+
+	_beginDrag(event, handle, action) {
+		let view = this._view;
+		view._clearPendingBackdropTap();
+		view.action = action;
 		view.pointerDownPosition = view.pointerEventToPosition({ clientX: handle.target[0], clientY: handle.target[1] })
 			|| { pageIndex: handle.pageIndex, rects: [[0, 0, 0, 0]] };
 		view._pointerDownTriggered = true;
@@ -231,8 +310,6 @@ export class PDFTouchTextSelection {
 			hadSelection: true,
 			doubleTap: false,
 		};
-		// The popup would sit over the text being selected; it comes back on release
-		view._onSetSelectionPopup();
 		try {
 			event.target.setPointerCapture(event.pointerId);
 		}
@@ -241,7 +318,6 @@ export class PDFTouchTextSelection {
 		}
 		view._autoScroll.enable();
 		view._render();
-		return true;
 	}
 
 	_cancelLongPress() {
