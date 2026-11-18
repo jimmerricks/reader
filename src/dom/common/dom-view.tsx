@@ -1776,10 +1776,19 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		this._resizingAnnotationID = null;
 		this._iframeDocument.body.classList.remove('resizing-annotation');
 		if (cancelled) {
+			if (this._touchHandles) {
+				this._openAnnotationPopup();
+			}
 			return;
 		}
 		let annotation = this._annotationsByID.get(id)!;
-		this._options.onUpdateAnnotations([this._updateAnnotationRange(annotation, range)]);
+		let updated = this._updateAnnotationRange(annotation, range);
+		this._options.onUpdateAnnotations([updated]);
+		// The annotation stays selected; with touch handles its popup (hidden for the drag)
+		// comes back over the new range, as after a touch selection drag
+		if (this._touchHandles) {
+			this._openAnnotationPopup({ ...annotation, ...updated });
+		}
 
 		// If the resize ends over a link, that somehow counts as a click in Fx
 		// (even though the mousedown wasn't over the link - weird). Prevent that.
