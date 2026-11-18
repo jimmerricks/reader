@@ -157,6 +157,8 @@ class View {
 			penActive: this._options.penActive ?? false,
 			penExclusive: this._options.penExclusive ?? false,
 			fontFamily: this._options.fontFamily,
+			// PDF only: 'native' (default) or 'reader', see PDFView
+			touchTextSelection: this._options.touchTextSelection,
 			onAddAnnotation,
 			onUpdateAnnotations,
 			onOpenLink: this._options.onOpenLink,

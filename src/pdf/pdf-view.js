@@ -106,6 +106,12 @@ class PDFView {
 		this._options = options;
 		this._primary = options.primary;
 		this._mobile = options.mobile;
+		// How a finger selects text on mobile. 'native' (default): the WebView's own
+		// selection in the text layer, mapped onto the reader's characters. 'reader':
+		// the reader selects from its glyph boxes and draws its own handles, so that
+		// handles and highlight share one geometry (the text layer's characters can
+		// sit a character or more away from the glyphs inside a line)
+		this._touchTextSelectionMode = options.touchTextSelection === 'reader' ? 'reader' : 'native';
 		this._readOnly = options.readOnly;
 		this._preview = options.preview;
 		this._container = options.container;
@@ -463,7 +469,7 @@ class PDFView {
 		this._autoScroll = new AutoScroll({
 			container: this._iframeWindow.document.getElementById('viewerContainer')
 		});
-		if (this._mobile) {
+		if (this._mobile && this._touchTextSelectionMode === 'native') {
 			this._nativeTextSelection = new PDFNativeTextSelection(this);
 		}
 
@@ -781,7 +787,8 @@ class PDFView {
 				this._nativeTextSelection.handleTextLayerRendered(textLayer);
 			}
 			else {
-				textLayer.draggable = true;
+				// A long press on a draggable text layer would start a drag on touch
+				textLayer.draggable = !(this._mobile && this._touchTextSelectionMode === 'reader');
 			}
 		}
 	}
