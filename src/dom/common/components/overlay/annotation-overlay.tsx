@@ -371,7 +371,7 @@ let HighlightOrUnderline: React.FC<HighlightOrUnderlineProps> = (props) => {
 			return [];
 		}
 
-		let isCoarsePointer = window.matchMedia('(pointer: coarse').matches;
+		let isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
 
 		let clickTargetRects = isCoarsePointer
 			? rects.map(rect => expandRect(rect, 10))
@@ -725,7 +725,7 @@ const Resizer: React.FC<ResizerProps> = (props) => {
 	let [pointerCapture, setPointerCapture] = useState<{ elem: Element, pointerId: number } | null>(null);
 	let [lastPointerMove, setLastPointerMove] = useState<React.PointerEvent | null>(null);
 
-	let isCoarsePointer = window.matchMedia('(pointer: coarse').matches;
+	let isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
 	let size = isCoarsePointer ? 6 : 3;
 
 	let handlePointerDown = useCallback((event: React.PointerEvent, handle?: TouchHandle) => {
