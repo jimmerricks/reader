@@ -2467,6 +2467,8 @@ abstract class DOMView<State extends DOMViewState, Data> {
 	}
 
 	destroy() {
+		// A view destroyed mid-drag (EPUB: the edge page-turn timers) gets no drag end
+		this._handleRangeDragEnd();
 		this._clearPenActive();
 		this._overlayPopupDelayer.destroy();
 		this._annotationRenderRoot.unmount();
