@@ -39,7 +39,7 @@ export type DisplayedAnnotation = {
 };
 
 export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
-	let { iframe, annotations, selectedAnnotationIDs, touchHandles, contentShift, onPointerDown, onPointerUp, onContextMenu, onDragStart, onResizeStart, onResizeEnd, onResizeMove } = props;
+	let { iframe, annotations, selectedAnnotationIDs, touchHandles, inlineNotes, contentShift, onPointerDown, onPointerUp, onContextMenu, onDragStart, onResizeStart, onResizeEnd, onResizeMove } = props;
 
 	let [isResizing, setResizing] = useState(false);
 	let [isPointerDownOutside, setPointerDownOutside] = useState(false);
@@ -202,6 +202,7 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
 		>
 			<StaggeredNotes
 				annotations={notes}
+				inline={inlineNotes}
 				selectedAnnotationIDs={selectedAnnotationIDs}
 				onPointerDown={handlePointerDown}
 				onPointerUp={handlePointerUp}
@@ -225,6 +226,8 @@ type AnnotationOverlayProps = {
 	onResizeEnd: (id: string, range: Range, cancelled: boolean) => void;
 	// Touch handles in place of the range grippers (see lib/touch-handles.ts)
 	touchHandles?: boolean;
+	// Note markers after the last word of their paragraph on screen (DOMView inlineNotes)
+	inlineNotes?: boolean;
 	// Changes when the content moved under a held range drag without a scroll (an EPUB
 	// page turn), so the drag re-reads the text under the finger
 	contentShift?: number;
@@ -501,7 +504,7 @@ type HighlightOrUnderlineProps = {
 };
 
 const Note: React.FC<NoteProps> = (props) => {
-	let { annotation, staggerIndex, selected, onPointerDown, onPointerUp, onContextMenu, onDragStart } = props;
+	let { annotation, staggerIndex, inline, selected, onPointerDown, onPointerUp, onContextMenu, onDragStart } = props;
 
 	let dragImageRef = useRef<SVGSVGElement>(null);
 	let doc = annotation.range.commonAncestorContainer.ownerDocument;
@@ -522,13 +525,22 @@ const Note: React.FC<NoteProps> = (props) => {
 		return null;
 	}
 
-	let rect = annotation.range.getBoundingClientRect();
-	rect.x += doc.defaultView.scrollX;
-	rect.y += doc.defaultView.scrollY;
 	let rtl = isRTL(annotation.range.commonAncestorContainer);
 	let staggerOffset = (staggerIndex || 0) * 15;
-	let x = rect.left + (rtl ? -25 : rect.width + 25) + (rtl ? -1 : 1) * staggerOffset;
-	let y = rect.top + staggerOffset;
+	let x;
+	let y;
+	let lineEnd = inline ? getInlineNotePoint(annotation.range, rtl) : null;
+	if (lineEnd) {
+		x = lineEnd.x + (rtl ? -1 : 1) * staggerOffset;
+		y = lineEnd.y;
+	}
+	else {
+		let rect = annotation.range.getBoundingClientRect();
+		rect.x += doc.defaultView.scrollX;
+		rect.y += doc.defaultView.scrollY;
+		x = rect.left + (rtl ? -25 : rect.width + 25) + (rtl ? -1 : 1) * staggerOffset;
+		y = rect.top + staggerOffset;
+	}
 	return (
 		<CommentIcon
 			ref={dragImageRef}
@@ -551,12 +563,48 @@ Note.displayName = 'Note';
 type NoteProps = {
 	annotation: DisplayedAnnotation,
 	staggerIndex?: number,
+	inline?: boolean,
 	selected: boolean;
 	onPointerDown?: (annotation: DisplayedAnnotation, event: React.PointerEvent) => void;
 	onPointerUp?: (annotation: DisplayedAnnotation, event: React.PointerEvent) => void;
 	onContextMenu?: (annotation: DisplayedAnnotation, event: React.MouseEvent) => void;
 	onDragStart?: (annotation: DisplayedAnnotation, dataTransfer: DataTransfer) => void;
 };
+
+// Large comment icon (CommentIcon) size, CSS px
+const NOTE_ICON_SIZE = 24;
+
+/**
+ * Where an inline note's marker goes, page coordinates (the icon's centre): just after the
+ * last word of the note's paragraph, on the last of its lines that is on screen, or its
+ * last line if none is (it's off screen then anyway). Kept inside the window, so a marker
+ * after a full line sits over the line's end rather than off a phone's edge. Null if the
+ * range has no text.
+ */
+function getInlineNotePoint(range: Range, rtl: boolean): { x: number; y: number } | null {
+	let win = range.commonAncestorContainer.ownerDocument?.defaultView;
+	if (!win) {
+		return null;
+	}
+	let lines: DOMRect[] = [];
+	for (let textRange of splitRangeToTextNodes(range)) {
+		for (let rect of textRange.getClientRects()) {
+			if (rect.width && rect.height) {
+				lines.push(rect);
+			}
+		}
+	}
+	if (!lines.length) {
+		return null;
+	}
+	let onScreen = lines.filter(rect => rect.bottom > 0 && rect.top < win!.innerHeight
+		&& rect.right > 0 && rect.left < win!.innerWidth);
+	let last = (onScreen.length ? onScreen : lines).at(-1)!;
+	let half = NOTE_ICON_SIZE / 2;
+	let x = rtl ? last.left - half - 2 : last.right + half + 2;
+	x = Math.min(win.innerWidth - half, Math.max(half, x));
+	return { x: x + win.scrollX, y: last.top + last.height / 2 + win.scrollY };
+}
 
 let NotePreview: React.FC<NotePreviewProps> = (props) => {
 	let { annotation } = props;
@@ -577,7 +625,7 @@ type NotePreviewProps = {
 };
 
 const StaggeredNotes: React.FC<StaggeredNotesProps> = (props) => {
-	let { annotations, selectedAnnotationIDs, onPointerDown, onPointerUp, onContextMenu, onDragStart } = props;
+	let { annotations, selectedAnnotationIDs, inline, onPointerDown, onPointerUp, onContextMenu, onDragStart } = props;
 	let staggerMap = new Map<string, number>();
 	return <>
 		{annotations.map((annotation) => {
@@ -593,6 +641,7 @@ const StaggeredNotes: React.FC<StaggeredNotesProps> = (props) => {
 					<Note
 						annotation={annotation}
 						staggerIndex={stagger}
+						inline={inline}
 						key={annotation.key}
 						selected={selectedAnnotationIDs.includes(annotation.id)}
 						onPointerDown={onPointerDown}
@@ -608,6 +657,7 @@ const StaggeredNotes: React.FC<StaggeredNotesProps> = (props) => {
 						<Note
 							annotation={annotation}
 							staggerIndex={stagger}
+							inline={inline}
 							key={annotation.key}
 							selected={false}
 						/>
@@ -621,6 +671,7 @@ StaggeredNotes.displayName = 'StaggeredNotes';
 type StaggeredNotesProps = {
 	annotations: DisplayedAnnotation[];
 	selectedAnnotationIDs: string[];
+	inline?: boolean;
 	onPointerDown: (annotation: DisplayedAnnotation, event: React.PointerEvent) => void;
 	onPointerUp: (annotation: DisplayedAnnotation, event: React.PointerEvent) => void;
 	onContextMenu: (annotation: DisplayedAnnotation, event: React.MouseEvent) => void;

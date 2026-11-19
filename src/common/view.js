@@ -163,6 +163,8 @@ class View {
 			touchTextSelection: this._options.touchTextSelection,
 			// EPUB, scrolled flow: a sideways swipe scrolls a screen (ScrolledFlow)
 			scrolledSwipe: this._options.scrolledSwipe,
+			// Notes placed by a confirmed tap, marker after the paragraph's last word (DOMView)
+			inlineNotes: this._options.inlineNotes,
 			onAddAnnotation,
 			onUpdateAnnotations,
 			onOpenLink: this._options.onOpenLink,

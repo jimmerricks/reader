@@ -197,6 +197,10 @@ abstract class DOMView<State extends DOMViewState, Data> {
 	// turn), so the drag reads the text under the finger again
 	protected _contentShift = 0;
 
+	// inlineNotes: a note is placed by a confirmed tap and its marker drawn after the last
+	// word of its paragraph on screen, not in the margin
+	protected _inlineNotes: boolean;
+
 	protected _lastPinchDistance = 0;
 
 	protected _outline!: OutlineItem[];
@@ -227,6 +231,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		this._options = options;
 		this._container = options.container;
 		this._touchHandles = !!options.mobile && options.touchTextSelection === 'reader';
+		this._inlineNotes = !!options.mobile && !!options.inlineNotes;
 
 		this._selectedAnnotationIDs = options.selectedAnnotationIDs;
 		// Don't show annotations if this is false
@@ -882,6 +887,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 				onResizeEnd={this._handleAnnotationResizeEnd}
 				onResizeMove={this._handleAnnotationResizeMove}
 				touchHandles={this._touchHandles}
+				inlineNotes={this._inlineNotes}
 				contentShift={this._contentShift}
 			/>
 		);
@@ -1127,7 +1133,9 @@ abstract class DOMView<State extends DOMViewState, Data> {
 			}
 		}
 
-		if (this._tool.type == 'note' && !this._isTouchIgnoredBecauseOfPen(event)) {
+		// No hover on touch: a preview drawn here would stay behind after a swipe
+		if (this._tool.type == 'note' && !this._isTouchIgnoredBecauseOfPen(event)
+				&& !(this._inlineNotes && event.pointerType === 'touch')) {
 			let range = this._getNoteTargetRange(event);
 			if (range) {
 				this._previewAnnotation = this.getAnnotationFromRange(range, 'note', this._tool.color);
@@ -1890,7 +1898,10 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		this._annotationRenderRootEl.classList.remove('keyboard-focus');
 
 		if ((event.buttons & 1) === 1 && this._tool.type === 'note' && !this._isTouchIgnoredBecauseOfPen(event)) {
-			if (this._options.platform === 'ios') {
+			// On a touch screen a note goes where a tap lands, once it's a tap: placed on
+			// touch-down (the desktop's way, after a hover preview) a swipe or a scroll
+			// starting on the page left a note behind
+			if (this._options.platform === 'ios' || (this._inlineNotes && event.pointerType === 'touch')) {
 				if (event.isPrimary) {
 					let range = this._getNoteTargetRange(event);
 					let note = range && this.getAnnotationFromRange(range, 'note', this._tool.color);
@@ -2749,6 +2760,11 @@ export type DOMViewOptions<State extends DOMViewState, Data> = {
 	// Mobile EPUB, scrolled flow: a sideways swipe scrolls a screen forward or back, beside
 	// the usual vertical scrolling (ScrolledFlow)
 	scrolledSwipe?: boolean;
+	// Mobile: notes are placed by a confirmed tap (not on touch-down) and their marker sits
+	// after the last word of the note's paragraph on screen instead of in the margin, where
+	// a paragraph across EPUB pages put it at the far edge, half off a phone's screen. The
+	// note's position (the paragraph) is unchanged, so desktop Zotero shows it as before
+	inlineNotes?: boolean;
 	penActive?: boolean;
 	penExclusive?: boolean;
 	readAloudState: ReadAloudStateSnapshot;
