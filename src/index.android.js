@@ -169,7 +169,7 @@ window.setContainerInsets = (options) => {
 // EPUB: 'paginated' or 'scrolled'. The view keeps the reading position
 window.setFlowMode = (options) => {
 	log("Set flow mode: " + options.mode);
-	window._view.setFlowMode(options.mode);
+	window._view?.setFlowMode(options.mode);
 };
 
 window.setTool = (options) => {
@@ -189,7 +189,7 @@ window.finishTextAnnotationEditing = () => {
 // Clears the text selection, e.g. after the host made an annotation from it with the
 // selection popup (as the desktop's highlight/underline shortcuts do)
 window.clearSelection = () => {
-	window._view.clearSelection();
+	window._view?.clearSelection();
 };
 
 window.addAnnotation = (options) => {
