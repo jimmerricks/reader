@@ -11,8 +11,13 @@ function sendToPort(handlerName, message) {
 	port.postMessage(JSON.stringify(obj));
 }
 
+// The app hands over its port once, as soon as the page has loaded, before any view (and
+// so any document frame) exists. Later 'initPort' messages, from whatever sender, would
+// take the app's channel away (every event then goes to the new port, or nowhere), so
+// only the first one that carries a port counts. Document frames can't run scripts today
+// (DOMView's CSP), so this is defence in depth
 onmessage = function (e) {
-	if (e.data == 'initPort') {
+	if (e.data == 'initPort' && !port && e.ports && e.ports[0]) {
 		port = e.ports[0];
 		// Notify when iframe and port are loaded
 		postMessage('onInitialized');
