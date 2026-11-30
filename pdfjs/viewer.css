@@ -44,6 +44,9 @@ body {
 	align-items: safe center;
 	gap: 10px;
 	padding: 18px;
+	/* Host bars drawn over the page (PDFView.setContentInsets) */
+	padding-top: calc(18px + var(--content-inset-top, 0px));
+	padding-bottom: calc(18px + var(--content-inset-bottom, 0px));
 }
 
 #outerContainer {

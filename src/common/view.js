@@ -31,6 +31,7 @@ class View {
 
 		this._type = options.type;
 		this._options = options;
+		this._contentInsets = options.contentInsets;
 		// Standalone Reading Mode ('sdt'): the view displays only the SDT of a
 		// source document (options.sourceType) without a base view. Annotations
 		// are still read and written in the source format.
@@ -165,6 +166,10 @@ class View {
 			scrolledSwipe: this._options.scrolledSwipe,
 			// Notes placed by a confirmed tap, marker after the paragraph's last word (DOMView)
 			inlineNotes: this._options.inlineNotes,
+			// PDF: {top, bottom} in CSS px of the page that host bars cover while shown.
+			// The pages are padded by it at the document's start and end, and a document
+			// opened without a view state starts above the first page's padding
+			contentInsets: this._contentInsets,
 			onAddAnnotation,
 			onUpdateAnnotations,
 			onOpenLink: this._options.onOpenLink,
@@ -748,6 +753,11 @@ class View {
 	 * Change flow mode
 	 * @param mode paginated|scrolled
 	 */
+	setContentInsets(insets) {
+		this._contentInsets = insets;
+		this._view?.setContentInsets?.(insets);
+	}
+
 	setFlowMode(mode) {
 		this._ensureType('epub');
 		this._view.setFlowMode(mode);

@@ -113,6 +113,7 @@ class PDFView {
 		// handles and highlight share one geometry (the text layer's characters can
 		// sit a character or more away from the glyphs inside a line)
 		this._touchTextSelectionMode = options.touchTextSelection === 'reader' ? 'reader' : 'native';
+		this._contentInsets = options.contentInsets || null;
 		this._readOnly = options.readOnly;
 		this._preview = options.preview;
 		this._container = options.container;
@@ -298,6 +299,7 @@ class PDFView {
 			this._updateColorScheme();
 			let root = this._iframeWindow.document.documentElement;
 			root.toggleAttribute('data-mobile-reader', !!this._mobile);
+			this._applyContentInsets();
 			this._updatePenActiveState();
 			// This is necessary to make sure this is called after webviewerloaded
 			setTimeout(() => {
@@ -572,6 +574,7 @@ class PDFView {
 				destArray: dest,
 				allowNegativeOffset: true
 			});
+			this._clearPageTopOfInset(state);
 		}
 
 		// Note: Taken from pdf.js source:
@@ -601,7 +604,19 @@ class PDFView {
 				destArray: dest,
 				allowNegativeOffset: true
 			});
+			this._clearPageTopOfInset(state);
 		}
+	}
+
+	// A state without a point on its page (the default: page 1, or a page number) puts the
+	// page's top at the container's top, under the host's bars. Move it below the inset
+	_clearPageTopOfInset(state) {
+		let inset = this._contentInsets?.top;
+		if (!inset || state.top !== undefined) {
+			return;
+		}
+		let container = this._iframeWindow.document.getElementById('viewerContainer');
+		container.scrollTop = Math.max(0, container.scrollTop - inset);
 	}
 
 	async _initThumbnails() {
@@ -1180,6 +1195,23 @@ class PDFView {
 			console.error(`pdf.js viewer API required for ${feature} is missing`);
 		}
 		return false;
+	}
+
+	// Room for host bars drawn over the page (mobile): padding before the first page and
+	// after the last, so neither has to stay under a bar. The view isn't resized, so
+	// showing and hiding the bars doesn't change the scale
+	setContentInsets(insets) {
+		this._contentInsets = insets || null;
+		this._applyContentInsets();
+	}
+
+	_applyContentInsets() {
+		let style = this._iframeWindow?.document?.documentElement?.style;
+		if (!style) {
+			return;
+		}
+		style.setProperty('--content-inset-top', (this._contentInsets?.top || 0) + 'px');
+		style.setProperty('--content-inset-bottom', (this._contentInsets?.bottom || 0) + 'px');
 	}
 
 	// Release rendered pages and block rendering while the view is in a hidden

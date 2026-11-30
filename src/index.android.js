@@ -171,6 +171,14 @@ window.setContainerInsets = (options) => {
 	style.setProperty('--safe-area-inset-left', (options.left || 0) + 'px');
 };
 
+// PDF: {top, bottom}, CSS px of the page the app's bars cover while shown. Unlike
+// setContainerInsets, the view keeps its size: the pages get room before the first and
+// after the last
+window.setContentInsets = (options) => {
+	log("Set content insets: " + JSON.stringify(options));
+	window._view?.setContentInsets(options);
+};
+
 // EPUB: 'paginated' or 'scrolled'. The view keeps the reading position
 window.setFlowMode = (options) => {
 	log("Set flow mode: " + options.mode);
