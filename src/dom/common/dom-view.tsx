@@ -72,6 +72,7 @@ import {
 } from "./lib/rect";
 import { History } from "../../common/lib/history";
 import { closestMathTeX } from "./lib/math";
+import { installLegacyZoomRects, usesLegacyZoom } from "./lib/legacy-zoom";
 import { DEFAULT_REFLOWABLE_APPEARANCE, PageWidth, type ReflowableAppearance } from "./lib/appearance";
 import { ReadAloud } from "./lib/read-aloud";
 import { loadIFrameHTML } from "../../common/lib/iframe";
@@ -445,6 +446,11 @@ abstract class DOMView<State extends DOMViewState, Data> {
 
 		this._iframeDocument.documentElement.classList.toggle('is-firefox', isFirefox);
 		this._iframeDocument.documentElement.classList.toggle('is-safari', isSafari);
+		// Older Chromium measures CSS-zoomed content in unzoomed pixels: annotations would
+		// drift from their text after a zoom (Safari has its own path, see _setScale)
+		if (!isSafari && usesLegacyZoom(this._iframeDocument)) {
+			installLegacyZoomRects(this._iframeWindow, annotationOverlay.id);
+		}
 
 		// Pass options to setters that were delayed until iframe initialization
 		this.setAnnotations(this._options.annotations);
