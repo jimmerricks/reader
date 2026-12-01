@@ -26,7 +26,8 @@ import {
 import PopupDelayer from "../../common/lib/popup-delayer";
 import { flushSync } from "react-dom";
 import { createRoot, Root } from "react-dom/client";
-import { AnnotationOverlay, DisplayedAnnotation } from "./components/overlay/annotation-overlay";
+import { AnnotationOverlay, DisplayedAnnotation, RangeDragMove } from "./components/overlay/annotation-overlay";
+import { DOMTouchMagnifier, getLineAt } from "./lib/touch-magnifier";
 import React from "react";
 import { isSelector, Selector } from "./lib/selector";
 import {
@@ -78,6 +79,9 @@ import { ReadAloud } from "./lib/read-aloud";
 import { loadIFrameHTML } from "../../common/lib/iframe";
 
 const PEN_ACTIVE_TIMEOUT = 5 * 60 * 1000;
+
+// The loupe's line height where the range has no text at the drag point, CSS px
+const DEFAULT_MAGNIFIED_LINE_HEIGHT = 20;
 
 abstract class DOMView<State extends DOMViewState, Data> {
 	readonly MIN_SCALE = 0.6;
@@ -197,6 +201,9 @@ abstract class DOMView<State extends DOMViewState, Data> {
 	// Bumped when the content moves under a held range drag without a scroll (an EPUB page
 	// turn), so the drag reads the text under the finger again
 	protected _contentShift = 0;
+
+	// Mobile touch handles: the loupe over a range drag (lib/touch-magnifier.ts)
+	private _touchMagnifier: DOMTouchMagnifier | null = null;
 
 	// inlineNotes: a note is placed by a confirmed tap and its marker drawn after the last
 	// word of its paragraph on screen, not in the margin
@@ -1795,13 +1802,38 @@ abstract class DOMView<State extends DOMViewState, Data> {
 
 	private _handleAnnotationResizeStart = (id: string) => {
 		this._resizingAnnotationID = id;
+		let magnified = this._touchHandles && this._getMagnifierContent();
+		if (magnified) {
+			this._touchMagnifier ??= new DOMTouchMagnifier(this._iframeDocument);
+			this._touchMagnifier.start(magnified);
+		}
 		this._options.onSetAnnotationPopup(null);
 		this._iframeDocument.body.classList.add('resizing-annotation');
 	};
 
-	private _handleAnnotationResizeMove = (clientX: number, clientY: number) => {
+	private _handleAnnotationResizeMove = (clientX: number, clientY: number, drag?: RangeDragMove) => {
 		this._handleRangeDragMove(clientX, clientY);
+		let annotation = this._resizingAnnotationID && this._annotationsByID.get(this._resizingAnnotationID);
+		if (this._touchMagnifier && drag && annotation) {
+			let line = getLineAt(drag.range, drag.aimY)
+				?? { top: drag.aimY - DEFAULT_MAGNIFIED_LINE_HEIGHT / 2, bottom: drag.aimY + DEFAULT_MAGNIFIED_LINE_HEIGHT / 2 };
+			this._touchMagnifier.show({
+				point: { x: drag.aimX, y: drag.aimY },
+				line,
+				fingerY: clientY,
+				range: drag.range,
+				color: annotation.color || '#ffd400',
+			});
+		}
 	};
+
+	/**
+	 * What the loupe for touch range drags magnifies (DOMTouchMagnifier): the element
+	 * holding the laid-out content, or null for no loupe.
+	 */
+	protected _getMagnifierContent(): HTMLElement | null {
+		return null;
+	}
 
 	/**
 	 * The finger's (or mouse's) position, client coordinates, while it drags an end of a
@@ -1818,6 +1850,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 
 	private _handleAnnotationResizeEnd = (id: string, range: Range, cancelled: boolean) => {
 		this._handleRangeDragEnd();
+		this._touchMagnifier?.stop();
 		this._resizingAnnotationID = null;
 		this._iframeDocument.body.classList.remove('resizing-annotation');
 		if (cancelled) {
@@ -2475,6 +2508,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 	destroy() {
 		// A view destroyed mid-drag (EPUB: the edge page-turn timers) gets no drag end
 		this._handleRangeDragEnd();
+		this._touchMagnifier?.stop();
 		this._clearPenActive();
 		this._overlayPopupDelayer.destroy();
 		this._annotationRenderRoot.unmount();

@@ -870,6 +870,10 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 		this._edgeTurn = { side, timeout, interval: null };
 	}
 
+	protected override _getMagnifierContent(): HTMLElement | null {
+		return this._sectionsContainer;
+	}
+
 	protected override _handleRangeDragEnd() {
 		if (this._edgeTurn) {
 			window.clearTimeout(this._edgeTurn.timeout);
