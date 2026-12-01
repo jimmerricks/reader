@@ -10,8 +10,16 @@
 	padding-block: 40px;
 }
 
+&:not(.fixed-layout) {
+	// Side margins, as in _paginated.scss
+	--inline-margin: 40px;
+	@media (max-width: 600px) {
+		--inline-margin: 16px;
+	}
+}
+
 &:not(.fixed-layout) > .sections {
-	margin-inline: 40px;
+	margin-inline: var(--inline-margin);
 
 	> .section-container {
 		margin-inline: auto;
@@ -51,8 +59,8 @@
 
 	img, svg, audio, video {
 		// Size the media element's box so it fits within one page
-		max-inline-size: calc(min(100vw - 80px, 100%)) !important;
-		max-inline-size: calc(min(100vi - 80px, 100%)) !important;
+		max-inline-size: calc(min(100vw - 2 * var(--inline-margin), 100%)) !important;
+		max-inline-size: calc(min(100vi - 2 * var(--inline-margin), 100%)) !important;
 		max-block-size: 100vh;
 		// Contain the content within the box so its aspect ratio doesn't change
 		object-fit: contain;

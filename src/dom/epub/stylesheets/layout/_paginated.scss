@@ -13,8 +13,14 @@
 		--block-margin: 20px;
 	}
 
+	// Side margins: 40px a side took a fifth of a phone's width
+	--inline-margin: 40px;
+	@media (max-width: 600px) {
+		--inline-margin: 16px;
+	}
+
 	margin-block: var(--block-margin) !important;
-	margin-inline: 40px !important;
+	margin-inline: var(--inline-margin) !important;
 }
 
 .swipe-indicators {
@@ -57,7 +63,7 @@
 &:not(.fixed-layout) > .sections {
 	overflow: visible;
 	position: relative;
-	max-width: calc(100vw - 80px);
+	max-width: calc(100vw - 2 * var(--inline-margin));
 	min-height: calc(100vh - var(--block-margin) * 2);
 	max-height: calc(100vh - var(--block-margin) * 2);
 	margin-inline: auto;
@@ -67,13 +73,13 @@
 	column-width: 800px;
 
 	&.spread-mode-odd {
-		column-width: calc(50vw - 80px);
-		--media-max-width: calc(50vw - 80px);
+		column-width: calc(50vw - 2 * var(--inline-margin));
+		--media-max-width: calc(50vw - 2 * var(--inline-margin));
 	}
 
 	&.spread-mode-none {
 		column-gap: 9999px; // Just a big number
-		--media-max-width: calc(100vw - 80px);
+		--media-max-width: calc(100vw - 2 * var(--inline-margin));
 	}
 
 	:root[data-page-width="narrow"] &.spread-mode-none {
@@ -87,8 +93,8 @@
 	}
 
 	:root[data-page-width="full"] &.spread-mode-none {
-		max-inline-size: calc(100vw - 80px);
-		column-width: calc(100vw - 80px);
+		max-inline-size: calc(100vw - 2 * var(--inline-margin));
+		column-width: calc(100vw - 2 * var(--inline-margin));
 	}
 
 	> .section-container {

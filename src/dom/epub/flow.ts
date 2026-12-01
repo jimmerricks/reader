@@ -678,6 +678,10 @@ export class ScrolledFlow extends AbstractFlow {
 		if (!sectionsContainer || !contentEl) {
 			return false;
 		}
+		// The side margins change at the 600px breakpoint (see _scrolled.scss)
+		if (crossesBreakpoint(this._iframe.clientWidth, newWidth, INLINE_MARGIN_BREAKPOINT_PX)) {
+			return false;
+		}
 		let slack = sectionsContainer.clientWidth - contentEl.offsetWidth;
 		let delta = newWidth - this._iframe.clientWidth;
 		return slack > EPSILON_PX && slack + delta >= 0;
@@ -689,6 +693,12 @@ const PAGE_TURN_TAP_MARGIN_FRACTION = 0.2;
 const EPSILON_PX = 10;
 // Viewport width at/below which _paginated.scss reduces --block-margin
 const BLOCK_MARGIN_BREAKPOINT_PX = 800;
+// Viewport width at/below which both layouts reduce --inline-margin
+const INLINE_MARGIN_BREAKPOINT_PX = 600;
+
+function crossesBreakpoint(oldWidth: number, newWidth: number, breakpoint: number): boolean {
+	return (oldWidth <= breakpoint) !== (newWidth <= breakpoint);
+}
 
 export class PaginatedFlow extends AbstractFlow {
 	private _sectionsContainer: HTMLElement;
@@ -1284,7 +1294,11 @@ export class PaginatedFlow extends AbstractFlow {
 		}
 		// Crossing the 800px viewport breakpoint (see _paginated.scss) halves --block-margin from 40px to
 		// 20px, which changes the column height and reflows the content, so it can't be done in place.
-		if ((this._iframe.clientWidth <= BLOCK_MARGIN_BREAKPOINT_PX) !== (newWidth <= BLOCK_MARGIN_BREAKPOINT_PX)) {
+		if (crossesBreakpoint(this._iframe.clientWidth, newWidth, BLOCK_MARGIN_BREAKPOINT_PX)) {
+			return false;
+		}
+		// Crossing the 600px breakpoint changes the side margins, so the page width
+		if (crossesBreakpoint(this._iframe.clientWidth, newWidth, INLINE_MARGIN_BREAKPOINT_PX)) {
 			return false;
 		}
 		// .sections is capped by its column/page width and centered in the body with auto margins. If it
