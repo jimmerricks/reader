@@ -231,8 +231,9 @@ type AnnotationOverlayProps = {
 	// Changes when the content moved under a held range drag without a scroll (an EPUB
 	// page turn), so the drag re-reads the text under the finger
 	contentShift?: number;
-	// The finger's position during a range drag, client coordinates
-	onResizeMove?: (clientX: number, clientY: number) => void;
+	// The finger's position during a range drag, client coordinates, and where the drag
+	// aims and the range it makes (RangeDragMove)
+	onResizeMove?: (clientX: number, clientY: number, drag?: RangeDragMove) => void;
 };
 
 let HighlightOrUnderline: React.FC<HighlightOrUnderlineProps> = (props) => {
@@ -497,7 +498,7 @@ type HighlightOrUnderlineProps = {
 	onDragStart?: (annotation: DisplayedAnnotation, dataTransfer: DataTransfer) => void;
 	onResizeStart?: (annotation: DisplayedAnnotation) => void;
 	onResizeEnd?: (annotation: DisplayedAnnotation, range: Range, cancelled: boolean) => void;
-	onResizeMove?: (clientX: number, clientY: number) => void;
+	onResizeMove?: (clientX: number, clientY: number, drag?: RangeDragMove) => void;
 	touchHandles?: boolean;
 	contentShift?: number;
 	widgetContainer: Element | null;
@@ -722,6 +723,8 @@ const Resizer: React.FC<ResizerProps> = (props) => {
 	// Touch handles: added to the finger's position on every move, so the drag aims at the
 	// middle of the line at the handle's tip, as it did when the finger came down
 	let dragOffset = useRef<[number, number]>([0, 0]);
+	// The range the drag has made so far: the annotation's until a move changes it
+	let dragRange = useRef<Range | null>(null);
 	let [pointerCapture, setPointerCapture] = useState<{ elem: Element, pointerId: number } | null>(null);
 	let [lastPointerMove, setLastPointerMove] = useState<React.PointerEvent | null>(null);
 
@@ -753,6 +756,7 @@ const Resizer: React.FC<ResizerProps> = (props) => {
 	let handleGotPointerCapture = useCallback((event: React.PointerEvent, side: 'start' | 'end') => {
 		setResizingSide(side);
 		setPointerCapture({ elem: event.target as Element, pointerId: event.pointerId });
+		dragRange.current = annotation.range;
 		onResizeStart(annotation);
 	}, [annotation, onResizeStart]);
 
@@ -786,10 +790,8 @@ const Resizer: React.FC<ResizerProps> = (props) => {
 		return () => win.removeEventListener('keydown', handleKeyDown, true);
 	}, [win, handleKeyDown]);
 
-	let handlePointerMove = useCallback((event: React.PointerEvent) => {
-		onResizeMove?.(event.clientX, event.clientY);
-		let clientX = event.clientX + dragOffset.current[0];
-		let clientY = event.clientY + dragOffset.current[1];
+	// Moves the dragged end to the text at (clientX, clientY)
+	let moveTo = useCallback((event: React.PointerEvent, clientX: number, clientY: number) => {
 		let isStart = resizingSide === 'start';
 		let pos = caretPositionFromPoint(event.view.document, clientX, clientY);
 		if (pos) {
@@ -835,13 +837,29 @@ const Resizer: React.FC<ResizerProps> = (props) => {
 				return;
 			}
 
+			dragRange.current = newRange;
 			onResize(annotation, newRange);
 		}
 
 		if (win) {
 			setLastPointerMove(event);
 		}
-	}, [annotation, doc, onResize, onResizeMove, resizingSide, win]);
+	}, [annotation, doc, onResize, resizingSide, win]);
+
+	let handlePointerMove = useCallback((event: React.PointerEvent) => {
+		let clientX = event.clientX + dragOffset.current[0];
+		let clientY = event.clientY + dragOffset.current[1];
+		try {
+			moveTo(event, clientX, clientY);
+		}
+		finally {
+			onResizeMove?.(event.clientX, event.clientY, {
+				aimX: clientX,
+				aimY: clientY,
+				range: dragRange.current ?? annotation.range,
+			});
+		}
+	}, [annotation, moveTo, onResizeMove]);
 
 	// The content moved under a finger that holds still without scrolling (an EPUB page
 	// turned during the drag): read the text under the finger again
@@ -946,6 +964,13 @@ const Resizer: React.FC<ResizerProps> = (props) => {
 	</>;
 };
 Resizer.displayName = 'Resizer';
+
+/** A range drag's move: where it aims (client coordinates) and the range it has made. */
+export type RangeDragMove = {
+	aimX: number;
+	aimY: number;
+	range: Range;
+};
 type ResizerProps = {
 	annotation: DisplayedAnnotation;
 	highlightRects: DOMRect[];
@@ -954,7 +979,7 @@ type ResizerProps = {
 	onResizeStart: (annotation: DisplayedAnnotation) => void;
 	onResizeEnd: (annotation: DisplayedAnnotation, cancelled: boolean) => void;
 	onResize: (annotation: DisplayedAnnotation, range: Range) => void;
-	onResizeMove?: (clientX: number, clientY: number) => void;
+	onResizeMove?: (clientX: number, clientY: number, drag?: RangeDragMove) => void;
 };
 
 let CommentIcon = React.forwardRef<SVGSVGElement, CommentIconProps>((props, ref) => {
