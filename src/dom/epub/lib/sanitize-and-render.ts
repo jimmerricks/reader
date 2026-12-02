@@ -1,5 +1,6 @@
 import parser, { isSelector, isTag } from "postcss-selector-parser";
 import { renderMath } from "../../common/lib/math";
+import { isResourceHint } from "../../common/lib/resource-hints";
 
 export const SANITIZER_REPLACE_TAGS = new Set(['html', 'head', 'body', 'base', 'meta']);
 
@@ -43,6 +44,10 @@ export async function sanitizeAndRender(xhtml: string, options: {
 					catch (e) {
 						console.error(e);
 					}
+					toRemove.push(elem);
+				}
+				// Preconnects and DNS lookups get past the CSP and the host's request interception
+				else if (isResourceHint(link.getAttribute('rel'))) {
 					toRemove.push(elem);
 				}
 				break;

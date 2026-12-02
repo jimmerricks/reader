@@ -44,6 +44,7 @@ import type { StructuredDocumentText } from '../../../structured-document-text/s
 import { getBlockNodeByRef } from "../../common/sdt/position-mapper";
 import { releaseScrollLock } from "./scroll-lock";
 import { imageElementToDataURL } from "../common/lib/sdt-image";
+import { removeResourceHints } from "../common/lib/resource-hints";
 
 class SnapshotView extends DOMView<SnapshotViewState, SnapshotViewData> {
 	protected _find: DefaultFindProcessor | null = null;
@@ -90,6 +91,9 @@ class SnapshotView extends DOMView<SnapshotViewState, SnapshotViewData> {
 			cspMeta.setAttribute('http-equiv', 'Content-Security-Policy');
 			cspMeta.setAttribute('content', this._getCSP());
 			doc.head.prepend(cspMeta);
+
+			// Preconnects and DNS lookups get past the CSP and the host's request interception
+			removeResourceHints(doc);
 
 			// Fix Twitter snapshots breaking because of <noscript> styles
 			for (let noscript of Array.from(doc.querySelectorAll('noscript'))) {
