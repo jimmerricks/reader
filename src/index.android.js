@@ -205,6 +205,19 @@ window.clearSelection = () => {
 	window._view?.clearSelection();
 };
 
+// Memory pressure (Android's onTrimMemory): keep only what's on screen. No visible effect
+window.trimMemory = () => {
+	log("Trim memory");
+	window._view?.trimMemory();
+};
+
+// The app went to the background (true) or came back (false). While suspended, a PDF
+// view holds no rendered pages; on return the visible ones render again
+window.setSuspended = (suspended) => {
+	log("Set suspended: " + suspended);
+	window._view?.setSuspended(!!suspended);
+};
+
 window.addAnnotation = (options) => {
 	const annotation = JSON.parse(decodeBase64(options.annotation));
 	log("Add annotation: " + annotation.type);

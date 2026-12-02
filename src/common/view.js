@@ -635,6 +635,20 @@ class View {
 		this._activeView?.clearSelection?.();
 	}
 
+	// Release as much memory as possible without a visible effect, e.g. on the host
+	// app's memory-pressure signal. As Reader.trimMemory, which mobile hosts don't use:
+	// only the PDF view has anything to release (pages off screen, worker-side fonts
+	// and images)
+	trimMemory() {
+		this._view?.trimMemory?.();
+	}
+
+	// Release all rendered pages while the host app is in the background, and render
+	// the visible ones again when it's back. As Reader.setSuspended
+	setSuspended(suspended) {
+		this._view?.setSuspended?.(suspended);
+	}
+
 	updateAnnotations(annotations) {
 		this._saveImmediately(() => this._annotationManager.updateAnnotations(annotations));
 	}
