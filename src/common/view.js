@@ -219,6 +219,8 @@ class View {
 			view = new PDFView({
 				...common,
 				password: this._options.password,
+				// Pixels above which the worker downscales an image before drawing it (PDFView)
+				maxImageArea: this._options.maxImageArea,
 				pageLabels: this._options.pageLabels || [],
 				onRequestPassword: this._options.onRequestPassword || nop,
 				onInitThumbnails: this._options.onInitThumbnails,

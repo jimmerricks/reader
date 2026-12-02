@@ -114,6 +114,14 @@ class PDFView {
 		// sit a character or more away from the glyphs inside a line)
 		this._touchTextSelectionMode = options.touchTextSelection === 'reader' ? 'reader' : 'native';
 		this._contentInsets = options.contentInsets || null;
+		// Images with more pixels than this are downscaled to it in the worker before
+		// they're drawn (pdf.js's canvasMaxAreaInBytes / 4). Unset, pdf.js finds the
+		// largest canvas the browser allows by allocating test canvases the size of each
+		// large image, and then keeps images up to that size: on Chromium that's hundreds
+		// of megapixels, too much for a low-memory device
+		this._maxImageArea = Number.isInteger(options.maxImageArea) && options.maxImageArea > 0
+			? options.maxImageArea
+			: null;
 		this._readOnly = options.readOnly;
 		this._preview = options.preview;
 		this._container = options.container;
@@ -281,6 +289,9 @@ class PDFView {
 			this._iframeWindow.PDFViewerApplicationOptions.set('disableHistory', true);
 			this._iframeWindow.PDFViewerApplicationOptions.set('enableXfa', false);
 			this._iframeWindow.PDFViewerApplicationOptions.set('annotationEditorMode', -1);
+			if (this._maxImageArea) {
+				this._iframeWindow.PDFViewerApplicationOptions.set('canvasMaxAreaInBytes', this._maxImageArea * 4);
+			}
 		};
 
 		this._handleWebViewerLoaded = () => {
