@@ -221,6 +221,8 @@ class View {
 				password: this._options.password,
 				// Pixels above which the worker downscales an image before drawing it (PDFView)
 				maxImageArea: this._options.maxImageArea,
+				// false: PDF canvases without hardware acceleration (PDFView)
+				pdfHardwareCanvas: this._options.pdfHardwareCanvas,
 				pageLabels: this._options.pageLabels || [],
 				onRequestPassword: this._options.onRequestPassword || nop,
 				onInitThumbnails: this._options.onInitThumbnails,

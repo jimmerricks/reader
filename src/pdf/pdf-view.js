@@ -122,6 +122,10 @@ class PDFView {
 		this._maxImageArea = Number.isInteger(options.maxImageArea) && options.maxImageArea > 0
 			? options.maxImageArea
 			: null;
+		// false: pages are drawn on canvases without hardware acceleration (pdf.js's
+		// enableHWA, on by default). For GPUs whose 2D canvas fails: on a Galaxy Tab S2
+		// (Chrome 119, Mali-T760) pages drawn on the GPU tear and distort
+		this._hardwareCanvas = options.pdfHardwareCanvas !== false;
 		this._readOnly = options.readOnly;
 		this._preview = options.preview;
 		this._container = options.container;
@@ -291,6 +295,9 @@ class PDFView {
 			this._iframeWindow.PDFViewerApplicationOptions.set('annotationEditorMode', -1);
 			if (this._maxImageArea) {
 				this._iframeWindow.PDFViewerApplicationOptions.set('canvasMaxAreaInBytes', this._maxImageArea * 4);
+			}
+			if (!this._hardwareCanvas) {
+				this._iframeWindow.PDFViewerApplicationOptions.set('enableHWA', false);
 			}
 		};
 
