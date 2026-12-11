@@ -1555,6 +1555,15 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		if (this._options.platform === 'web'
 				// Android fires contextmenu event before showing text selection context menu
 				|| this._options.platform === 'android') {
+			// A highlight lets taps through to a link under it, so a long press on the
+			// link selects the highlight instead of a word
+			let id = this._touchHandles && this._getAnnotationOverLinkAt(event);
+			if (id) {
+				event.preventDefault();
+				this._iframeWindow.getSelection()?.removeAllRanges();
+				this._options.onSelectAnnotations([id], event);
+				this._openAnnotationPopup(this._annotationsByID.get(id)!);
+			}
 			return;
 		}
 		// Prevent native context menu
@@ -1580,6 +1589,28 @@ abstract class DOMView<State extends DOMViewState, Data> {
 			overlay,
 			position,
 		});
+	}
+
+	// Annotation rects over links take no pointer events (and are hidden while a press
+	// outside annotations is down), so find the annotation by its text's rects
+	private _getAnnotationOverLinkAt(event: MouseEvent): string | null {
+		let link = (event.target as Element).closest?.('a, area');
+		if (!link) {
+			return null;
+		}
+		for (let annotation of this._annotations) {
+			let range = this._displayedAnnotationCache.get(annotation)?.range;
+			if (!range || !range.intersectsNode(link)) {
+				continue;
+			}
+			for (let rect of range.getClientRects()) {
+				if (event.clientX >= rect.left && event.clientX <= rect.right
+						&& event.clientY >= rect.top && event.clientY <= rect.bottom) {
+					return annotation.id;
+				}
+			}
+		}
+		return null;
 	}
 
 	private _getContextMenuOverlay(el: Element): ViewContextMenuOverlay | undefined {
