@@ -3046,6 +3046,11 @@ class PDFView {
 		return { type: 'move', annotation, x: r[0] - br[0], y: r[1] - br[1] };
 	}
 
+	_getClickableOverlay(position) {
+		let overlay = this._getSelectableOverlay(position);
+		return ['internal-link', 'external-link', 'citation'].includes(overlay?.type) ? overlay : null;
+	}
+
 	_getSelectableOverlay(position) {
 		if (!position) {
 			return;
@@ -3203,6 +3208,14 @@ class PDFView {
 			if (action) {
 				return { action, selectAnnotations: null };
 			}
+		}
+
+		// Touch selection: a tap on a link follows it, even under an annotation; a long
+		// press there selects the annotation (PDFTouchTextSelection)
+		if (this._touchTextSelection
+				&& event.pointerType === 'touch'
+				&& this._getClickableOverlay(position)) {
+			return { action: { type: 'none', link: true }, selectAnnotations: [] };
 		}
 
 		let selectableAnnotation = (this.getSelectableAnnotations(position) || [])[0];
@@ -4327,7 +4340,8 @@ class PDFView {
 						}
 					}
 				}
-				else if (position && !this.action.alreadySelectedAnnotations && this._tool.type !== 'eraser') {
+				else if (position && !this.action.alreadySelectedAnnotations && !this.action.link
+						&& this._tool.type !== 'eraser') {
 					let selectableAnnotations = this.getSelectableAnnotations(position);
 					let lastSelectedAnnotationID = this._selectedAnnotationIDs.slice(-1)[0];
 					let annotation = selectableAnnotations.find(annotation => annotation.id === lastSelectedAnnotationID);

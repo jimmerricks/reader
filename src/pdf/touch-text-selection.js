@@ -504,6 +504,17 @@ export class PDFTouchTextSelection {
 		if (!position) {
 			return;
 		}
+		// On a link a tap follows the link, so a long press selects the annotation over it
+		let annotation = view.action.link && (view.getSelectableAnnotations(position) || [])[0];
+		if (annotation) {
+			view._clearPendingBackdropTap();
+			// Triggered, so the release doesn't follow the link
+			view.action = { type: 'none', triggered: true };
+			view._onSelectAnnotations([annotation.id]);
+			view._openAnnotationPopup();
+			view._render();
+			return;
+		}
 		let { pageIndex } = position;
 		let chars = view._pdfPages[pageIndex]?.chars;
 		if (!chars) {
