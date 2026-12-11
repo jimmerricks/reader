@@ -3,9 +3,15 @@ import {
 	getReversedSelectionRanges,
 	getSelectionRanges,
 	getSelectionRangesByPosition,
-	getWordSelectionRanges,
 } from './selection';
-import { findGlyphNear, getHandle, hitTestHandles } from './touch-selection-handles.mjs';
+import {
+	findGlyphNear,
+	getHandle,
+	getWordAround,
+	getWordSpan,
+	hitTestHandles,
+	isNearWord,
+} from './touch-selection-handles.mjs';
 import { TouchMagnifier } from './touch-magnifier';
 import { SELECTION_COLOR } from '../common/defines';
 
@@ -17,7 +23,10 @@ import { SELECTION_COLOR } from '../common/defines';
 //
 // A long press on text selects the word under the finger (the nearest glyph within
 // reach, so a press in a margin selects nothing); keeping the finger down and
-// moving extends the selection word by word, as on Android.
+// moving extends the selection word by word, as on Android. The end sticks to the word
+// it is on until the finger leaves that word by a few screen pixels, so a finger that
+// wobbles (as every finger does through a long press) doesn't spill the selection onto
+// the next word or line. Reach and stickiness are in screen pixels, whatever the zoom.
 //
 // The selection has a handle at each end, drawn by the page overlay from the same
 // glyph rects as the selection itself. Dragging one moves that end: the drag keeps the
@@ -42,6 +51,12 @@ const LONG_PRESS_REACH = 12;
 const SCROLL_SETTLE_DELAY = 250;
 // How far from the drag point the magnifier looks for the line it shows, CSS px
 const MAGNIFIER_REACH = 40;
+// How far a finger extending a long-press selection may stray from the word the
+// selection ends on and still keep it, CSS px
+const WORD_STICKINESS = 6;
+// How far from text that finger may be and still reach a word, CSS px: well beyond the
+// long press's reach, since it is moving towards text it means
+const EXTEND_REACH = 40;
 
 export class PDFTouchTextSelection {
 	constructor(view) {
@@ -429,6 +444,43 @@ export class PDFTouchTextSelection {
 		});
 	}
 
+	// Selection ranges from word to word ({ pageIndex, start, end })
+	_getWordSelection(anchor, head) {
+		let [from, to] = getWordSpan(anchor, head);
+		return getSelectionRanges(this._view._pdfPages, from, to);
+	}
+
+	// A long-press selection's finger moved to `position`: the selection's end follows it
+	// word by word, sticking to its word (see top). Returns the new selection ranges, or
+	// null to keep the selection as it is
+	extendWords(position) {
+		let view = this._view;
+		let action = view.action;
+		let { pageIndex } = position;
+		let chars = view._pdfPages[pageIndex]?.chars;
+		let page = this._win.PDFViewerApplication.pdfViewer._pages[pageIndex];
+		if (!action.anchorWord || !chars || !page?.viewport) {
+			return null;
+		}
+		let { scale } = page.viewport;
+		let point = position.rects[0].slice(0, 2);
+		let head = action.headWord;
+		if (head.pageIndex === pageIndex && isNearWord(chars, head, point, WORD_STICKINESS / scale)) {
+			return null;
+		}
+		let index = findGlyphNear(chars, point, EXTEND_REACH / scale);
+		if (index < 0) {
+			return null;
+		}
+		head = { pageIndex, ...getWordAround(chars, index) };
+		let selectionRanges = this._getWordSelection(action.anchorWord, head);
+		if (!selectionRanges.length || selectionRanges[0].collapsed) {
+			return null;
+		}
+		action.headWord = head;
+		return selectionRanges;
+	}
+
 	_cancelLongPress() {
 		if (this._press) {
 			this._win.clearTimeout(this._press.timeout);
@@ -464,19 +516,28 @@ export class PDFTouchTextSelection {
 		if (index < 0) {
 			return;
 		}
+		let word = { pageIndex, ...getWordAround(chars, index) };
+		let selectionRanges = this._getWordSelection(word, word);
+		if (!selectionRanges.length || selectionRanges[0].collapsed) {
+			return;
+		}
 		let [x1, y1, x2, y2] = chars[index].rect;
 		let x = (x1 + x2) / 2;
 		let y = (y1 + y2) / 2;
 		let glyphPosition = { pageIndex, rects: [[x, y, x, y]] };
-		let selectionRanges = getWordSelectionRanges(view._pdfPages, glyphPosition, glyphPosition);
-		if (!selectionRanges.length || selectionRanges[0].collapsed) {
-			return;
-		}
 		view._clearPendingBackdropTap();
 		view._selectionRanges = selectionRanges;
 		// The view's selectText action extends by words as the finger moves, across
 		// pages too, and shows the selection popup on release
-		view.action = { type: 'selectText', mode: 'words', triggered: true, touch: true };
+		// (extendWords below, for a touch)
+		view.action = {
+			type: 'selectText',
+			mode: 'words',
+			triggered: true,
+			touch: true,
+			anchorWord: word,
+			headWord: word,
+		};
 		view.pointerDownPosition = glyphPosition;
 		view._onSetSelectionPopup();
 		view._autoScroll.enable();

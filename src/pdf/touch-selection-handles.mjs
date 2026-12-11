@@ -141,25 +141,77 @@ function pointToRectDistance([x, y], [x1, y1, x2, y2]) {
 	return Math.hypot(dx, dy);
 }
 
+function rectCenterDistance([x, y], [x1, y1, x2, y2]) {
+	return Math.hypot(x - (x1 + x2) / 2, y - (y1 + y2) / 2);
+}
+
 // Index of the glyph nearest to `point` if it is within `maxDistance`, else -1.
 // PDF coordinates (chars[i].rect, point and distance all in PDF units). Whitespace
 // doesn't count: a press between words means the nearer word.
+//
+// Distance is to the glyph's box stretched across its whole line (inlineRect, from
+// pdf.js's line metrics) where there is one: a point anywhere in a line's band is on
+// that line. Glyph boxes alone come from font ascent and descent, which can reach into
+// the next line, so a press near the bottom of a line could pick the line below. Where
+// bands overlap (tight leading), the line whose middle is nearer wins.
 export function findGlyphNear(chars, point, maxDistance) {
 	let best = -1;
 	let bestDistance = Infinity;
+	let bestCenterDistance = Infinity;
 	for (let i = 0; i < chars.length; i++) {
 		let char = chars[i];
 		if (!char.c || !char.c.trim()) {
 			continue;
 		}
-		let distance = pointToRectDistance(point, char.rect);
-		if (distance < bestDistance) {
+		let rect = char.inlineRect || char.rect;
+		let distance = pointToRectDistance(point, rect);
+		if (distance > bestDistance) {
+			continue;
+		}
+		let centerDistance = rectCenterDistance(point, rect);
+		if (distance < bestDistance || centerDistance < bestCenterDistance) {
 			bestDistance = distance;
+			bestCenterDistance = centerDistance;
 			best = i;
-			if (distance === 0) {
-				break;
-			}
 		}
 	}
 	return bestDistance <= maxDistance ? best : -1;
+}
+
+// The word that glyph `index` belongs to: { start, end } char offsets, end exclusive.
+// Words end where pdf.js marked a word break (spaces, punctuation, a change of
+// baseline) and always at a line's end, so a word never runs onto another line.
+export function getWordAround(chars, index) {
+	let start = index;
+	while (start > 0 && !chars[start - 1].wordBreakAfter && !chars[start - 1].lineBreakAfter) {
+		start--;
+	}
+	let end = index;
+	while (end < chars.length - 1 && !chars[end].wordBreakAfter && !chars[end].lineBreakAfter) {
+		end++;
+	}
+	return { start, end: end + 1 };
+}
+
+// Whether `point` is still on `word` ({ start, end } as getWordAround's) or within
+// `slop` of it, PDF units. Used for stickiness: a finger that wobbles keeps the word it
+// is on rather than flicking to the next line or word.
+export function isNearWord(chars, word, point, slop) {
+	for (let i = word.start; i < word.end; i++) {
+		let rect = chars[i].inlineRect || chars[i].rect;
+		if (pointToRectDistance(point, rect) <= slop) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Anchor and head offsets for a selection from word `anchor` to word `head`, each
+// { pageIndex, start, end }: whole words at both ends, whichever comes first
+export function getWordSpan(anchor, head) {
+	let forward = anchor.pageIndex < head.pageIndex
+		|| anchor.pageIndex === head.pageIndex && anchor.start <= head.start;
+	return forward
+		? [{ pageIndex: anchor.pageIndex, offset: anchor.start }, { pageIndex: head.pageIndex, offset: head.end }]
+		: [{ pageIndex: anchor.pageIndex, offset: anchor.end }, { pageIndex: head.pageIndex, offset: head.start }];
 }

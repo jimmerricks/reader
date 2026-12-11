@@ -4003,6 +4003,13 @@ class PDFView {
 					this._selectionRanges = selectionRanges;
 				}
 			}
+			else if (action.mode === 'words' && action.anchorWord) {
+				// A long-press selection's finger (PDFTouchTextSelection.extendWords)
+				let selectionRanges = this._touchTextSelection?.extendWords(position);
+				if (selectionRanges) {
+					this._selectionRanges = selectionRanges;
+				}
+			}
 			else if (action.mode === 'words') {
 				this._selectionRanges = getWordSelectionRanges(this._pdfPages, this.pointerDownPosition, position);
 			}
