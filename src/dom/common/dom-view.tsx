@@ -1847,10 +1847,19 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		let annotation = this._resizingAnnotationID && this._annotationsByID.get(this._resizingAnnotationID);
 		if (this._touchMagnifier && drag && annotation) {
 			let line = getDraggedLine(drag.range, drag.aimY)
-				?? { top: drag.aimY - DEFAULT_MAGNIFIED_LINE_HEIGHT / 2, bottom: drag.aimY + DEFAULT_MAGNIFIED_LINE_HEIGHT / 2 };
+				?? {
+					left: drag.aimX,
+					top: drag.aimY - DEFAULT_MAGNIFIED_LINE_HEIGHT / 2,
+					right: drag.aimX,
+					bottom: drag.aimY + DEFAULT_MAGNIFIED_LINE_HEIGHT / 2,
+				};
 			this._touchMagnifier.show({
-				// Across: the aim; up and down: the middle of the line the end is on
-				point: { x: drag.aimX, y: (line.top + line.bottom) / 2 },
+				// The middle of the line the end is on; across, the aim, kept within that line's
+				// text (an aim out in the margin would centre the loupe on blank page)
+				point: {
+					x: Math.min(Math.max(drag.aimX, line.left), line.right),
+					y: (line.top + line.bottom) / 2,
+				},
 				line,
 				fingerY: clientY,
 				range: drag.range,
