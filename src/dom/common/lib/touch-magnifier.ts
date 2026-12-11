@@ -185,11 +185,31 @@ function cloneLaidOut(source: HTMLElement, win: Window): HTMLElement {
 	return clone;
 }
 
+// Properties that shape the layout but that older Chromium leaves out when it enumerates a
+// computed style (Chrome 113: `contain`, without which a section's first margin collapses
+// out of it and the copy sits a line off), and the reader's custom properties set on
+// `.sections` (custom properties aren't enumerated at all)
+const UNLISTED_PROPERTIES = [
+	'contain',
+	'content-visibility',
+	'column-fill',
+	'font-size-adjust',
+	'text-wrap',
+	'white-space-collapse',
+	'--media-max-width',
+];
+
 function copyComputedStyle(from: Element, to: HTMLElement, win: Window) {
 	let computed = win.getComputedStyle(from);
 	for (let i = 0; i < computed.length; i++) {
 		let name = computed[i];
 		to.style.setProperty(name, computed.getPropertyValue(name), 'important');
+	}
+	for (let name of UNLISTED_PROPERTIES) {
+		let value = computed.getPropertyValue(name);
+		if (value) {
+			to.style.setProperty(name, value, 'important');
+		}
 	}
 }
 
