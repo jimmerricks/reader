@@ -27,7 +27,7 @@ import PopupDelayer from "../../common/lib/popup-delayer";
 import { flushSync } from "react-dom";
 import { createRoot, Root } from "react-dom/client";
 import { AnnotationOverlay, DisplayedAnnotation, RangeDragMove } from "./components/overlay/annotation-overlay";
-import { DOMTouchMagnifier, getLineAt } from "./lib/touch-magnifier";
+import { DOMTouchMagnifier, getDraggedLine } from "./lib/touch-magnifier";
 import React from "react";
 import { isSelector, Selector } from "./lib/selector";
 import {
@@ -1846,10 +1846,11 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		this._handleRangeDragMove(clientX, clientY);
 		let annotation = this._resizingAnnotationID && this._annotationsByID.get(this._resizingAnnotationID);
 		if (this._touchMagnifier && drag && annotation) {
-			let line = getLineAt(drag.range, drag.aimY)
+			let line = getDraggedLine(drag.range, drag.aimY)
 				?? { top: drag.aimY - DEFAULT_MAGNIFIED_LINE_HEIGHT / 2, bottom: drag.aimY + DEFAULT_MAGNIFIED_LINE_HEIGHT / 2 };
 			this._touchMagnifier.show({
-				point: { x: drag.aimX, y: drag.aimY },
+				// Across: the aim; up and down: the middle of the line the end is on
+				point: { x: drag.aimX, y: (line.top + line.bottom) / 2 },
 				line,
 				fingerY: clientY,
 				range: drag.range,

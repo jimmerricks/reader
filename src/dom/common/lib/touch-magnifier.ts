@@ -135,18 +135,27 @@ export class DOMTouchMagnifier {
 }
 
 /**
- * The line at [y] among [range]'s text rects (client coordinates), or null. A drag aims at
- * the middle of a line, so the range's end is on it.
+ * The line of the end a drag at [y] moves: of [range]'s first and last text rects (client
+ * coordinates), the one nearer [y]; null if the range has none. The aim follows the finger
+ * and can sit between two lines (more so at a larger text size, where the gap grows), while
+ * the range's end snaps to text: the loupe centres on this line, not on the aim.
  */
-export function getLineAt(range: Range, y: number): MagnifierRect | null {
+export function getDraggedLine(range: Range, y: number): MagnifierRect | null {
+	let first: MagnifierRect | null = null;
+	let last: MagnifierRect | null = null;
 	for (let textRange of splitRangeToTextNodes(range)) {
 		for (let rect of textRange.getClientRects()) {
-			if (rect.width && rect.top <= y && y <= rect.bottom) {
-				return rect;
+			if (rect.width) {
+				first ??= rect;
+				last = rect;
 			}
 		}
 	}
-	return null;
+	if (!first || !last) {
+		return null;
+	}
+	let distance = (rect: MagnifierRect) => Math.abs((rect.top + rect.bottom) / 2 - y);
+	return distance(last) <= distance(first) ? last : first;
 }
 
 /** [range]'s text rects that fall in the loupe around [point] at [zoom]. */
