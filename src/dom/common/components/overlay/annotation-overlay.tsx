@@ -39,7 +39,7 @@ export type DisplayedAnnotation = {
 };
 
 export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
-	let { iframe, annotations, selectedAnnotationIDs, touchHandles, inlineNotes, contentShift, onPointerDown, onPointerUp, onContextMenu, onDragStart, onResizeStart, onResizeEnd, onResizeMove } = props;
+	let { iframe, annotations, selectedAnnotationIDs, touchHandles, inlineNotes, contentShift, textSelection, onPointerDown, onPointerUp, onContextMenu, onDragStart, onResizeStart, onResizeEnd, onResizeMove } = props;
 
 	let [isResizing, setResizing] = useState(false);
 	let [isPointerDownOutside, setPointerDownOutside] = useState(false);
@@ -200,6 +200,13 @@ export const AnnotationOverlay: React.FC<AnnotationOverlayProps> = (props) => {
 			className={cx('annotation-container', { 'disable-pointer-events': pointerEventsSuppressed })}
 			ref={widgetContainer}
 		>
+			{touchHandles && textSelection && (
+				<SelectionHandles
+					{...textSelection}
+					contentShift={contentShift}
+					onResizeMove={onResizeMove}
+				/>
+			)}
 			<StaggeredNotes
 				annotations={notes}
 				inline={inlineNotes}
@@ -234,7 +241,83 @@ type AnnotationOverlayProps = {
 	// The finger's position during a range drag, client coordinates, and where the drag
 	// aims and the range it makes (RangeDragMove)
 	onResizeMove?: (clientX: number, clientY: number, drag?: RangeDragMove) => void;
+	// Touch handles (touchHandles) on the document's text selection, and their drag
+	textSelection?: TextSelectionHandlesProps | null;
 };
+
+/**
+ * The text selection's touch handles: a selected highlight's (Resizer), in the selection's
+ * colour. A drag reports each range it makes (onResize); the view sets the selection to it.
+ */
+export type TextSelectionHandlesProps = {
+	range: Range;
+	color: string;
+	onResizeStart: () => void;
+	onResize: (range: Range) => void;
+	onResizeEnd: (cancelled: boolean) => void;
+};
+
+let SelectionHandles: React.FC<TextSelectionHandlesProps & {
+	contentShift?: number;
+	onResizeMove?: (clientX: number, clientY: number, drag?: RangeDragMove) => void;
+}> = (props) => {
+	let { range, color, contentShift, onResizeStart, onResize, onResizeEnd, onResizeMove } = props;
+	// The selection when the drag started: Resizer moves one end of it, whatever the
+	// selection has become since
+	let [dragBase, setDragBase] = useState<Range | null>(null);
+
+	let rects = useMemo(() => {
+		let rects: DOMRect[] = [];
+		for (let textRange of splitRangeToTextNodes(range)) {
+			for (let rect of getPageRects(textRange)) {
+				if (rect.width && rect.height) {
+					rects.push(rect);
+				}
+			}
+		}
+		return rects;
+	}, [range]);
+
+	let annotation = useMemo<DisplayedAnnotation>(() => ({
+		key: '_textSelection',
+		type: 'highlight',
+		color,
+		range: dragBase ?? range,
+	}), [color, dragBase, range]);
+
+	let handleResizeStart = useCallback(() => {
+		setDragBase(range);
+		onResizeStart();
+	}, [onResizeStart, range]);
+
+	let handleResize = useCallback((_annotation: DisplayedAnnotation, newRange: Range) => {
+		onResize(newRange);
+	}, [onResize]);
+
+	let handleResizeEnd = useCallback((_annotation: DisplayedAnnotation, cancelled: boolean) => {
+		setDragBase(null);
+		onResizeEnd(cancelled);
+	}, [onResizeEnd]);
+
+	if (!supportsCaretPositionFromPoint()) {
+		return null;
+	}
+	return (
+		<g fill={color}>
+			<Resizer
+				annotation={annotation}
+				highlightRects={rects}
+				touchHandles={true}
+				contentShift={contentShift}
+				onResizeStart={handleResizeStart}
+				onResizeEnd={handleResizeEnd}
+				onResize={handleResize}
+				onResizeMove={onResizeMove}
+			/>
+		</g>
+	);
+};
+SelectionHandles.displayName = 'SelectionHandles';
 
 let HighlightOrUnderline: React.FC<HighlightOrUnderlineProps> = (props) => {
 	let { annotation, selected, singleSelection, onPointerDown, onPointerUp, onContextMenu, onDragStart, onResizeStart, onResizeEnd, onResizeMove, touchHandles, contentShift, widgetContainer } = props;

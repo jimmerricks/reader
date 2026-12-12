@@ -844,7 +844,7 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 		}
 		let turn = () => {
 			let flow = this.flow;
-			if (!this._resizingAnnotationID || !(flow instanceof PaginatedFlow)) {
+			if (!this._isRangeDragging || !(flow instanceof PaginatedFlow)) {
 				this._handleRangeDragEnd();
 				return;
 			}

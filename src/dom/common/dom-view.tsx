@@ -26,8 +26,9 @@ import {
 import PopupDelayer from "../../common/lib/popup-delayer";
 import { flushSync } from "react-dom";
 import { createRoot, Root } from "react-dom/client";
-import { AnnotationOverlay, DisplayedAnnotation, RangeDragMove } from "./components/overlay/annotation-overlay";
+import { AnnotationOverlay, DisplayedAnnotation, RangeDragMove, TextSelectionHandlesProps } from "./components/overlay/annotation-overlay";
 import { DOMTouchMagnifier, getDraggedLine } from "./lib/touch-magnifier";
+import { DOMTouchTextSelection } from "./lib/touch-text-selection";
 import React from "react";
 import { isSelector, Selector } from "./lib/selector";
 import {
@@ -204,6 +205,13 @@ abstract class DOMView<State extends DOMViewState, Data> {
 
 	// Mobile touch handles: the loupe over a range drag (lib/touch-magnifier.ts)
 	private _touchMagnifier: DOMTouchMagnifier | null = null;
+
+	// Mobile touch handles: the reader makes text selections, not the WebView
+	// (lib/touch-text-selection.ts)
+	private _touchTextSelection: DOMTouchTextSelection | null = null;
+
+	// A touch handle of the text selection is being dragged
+	private _draggingTextSelection = false;
 
 	// inlineNotes: a note is placed by a confirmed tap and its marker drawn after the last
 	// word of its paragraph on screen, not in the margin
@@ -424,6 +432,22 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		this._iframeDocument.addEventListener('scroll', this._handleScrollCapture.bind(this), { passive: true, capture: true });
 		this._iframeDocument.addEventListener('wheel', this._handleWheelCapture.bind(this), { passive: false, capture: true });
 		this._iframeDocument.addEventListener('selectionchange', this._handleSelectionChange.bind(this));
+		if (this._touchHandles) {
+			let touchTextSelection = new DOMTouchTextSelection({
+				doc: this._iframeDocument,
+				lang: () => this.lang,
+				canSelect: () => this._tool?.type === 'pointer',
+				onExtend: (clientX, clientY, range) => {
+					this._showTouchMagnifier(clientX, clientY, range, clientY, SELECTION_COLOR);
+				},
+				onExtendEnd: () => {
+					this._touchMagnifier?.stop();
+				},
+			});
+			this._touchTextSelection = touchTextSelection;
+			this._iframeDocument.addEventListener('selectstart',
+				event => touchTextSelection.handleSelectStart(event), true);
+		}
 
 		this._iframeDocument.body.addEventListener('pointerleave', this._handlePointerLeave.bind(this));
 
@@ -660,6 +684,10 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		this._updateViewStats();
 
 		if (this._tool.type == 'pointer') {
+			// The popup waits until the finger making a touch selection lifts
+			if (this._touchTextSelection?.extending || this._draggingTextSelection) {
+				return false;
+			}
 			if (this._gotPointerUp || this._options.mobile) {
 				let selection = this._iframeWindow.getSelection();
 				if (selection && !selection.isCollapsed) {
@@ -902,6 +930,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 				touchHandles={this._touchHandles}
 				inlineNotes={this._inlineNotes}
 				contentShift={this._contentShift}
+				textSelection={this._getTextSelectionHandles()}
 			/>
 		);
 		if (synchronous) {
@@ -914,6 +943,24 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		else {
 			doRender();
 		}
+	}
+
+	/** The text selection's touch handles for the overlay, or null for none. */
+	private _getTextSelectionHandles(): TextSelectionHandlesProps | null {
+		if (!this._touchTextSelection || this._tool?.type !== 'pointer') {
+			return null;
+		}
+		let selection = this._iframeWindow.getSelection();
+		if (!selection || selection.isCollapsed || !selection.rangeCount) {
+			return null;
+		}
+		return {
+			range: selection.getRangeAt(0),
+			color: SELECTION_COLOR,
+			onResizeStart: this._handleTextSelectionResizeStart,
+			onResize: this._handleTextSelectionResize,
+			onResizeEnd: this._handleTextSelectionResizeEnd,
+		};
 	}
 
 	protected _openSelectionPopup(selection: Selection) {
@@ -1560,10 +1607,14 @@ abstract class DOMView<State extends DOMViewState, Data> {
 			let id = this._touchHandles && this._getAnnotationOverLinkAt(event);
 			if (id) {
 				event.preventDefault();
+				this._touchTextSelection?.cancelPress();
 				this._iframeWindow.getSelection()?.removeAllRanges();
 				this._options.onSelectAnnotations([id], event);
 				this._openAnnotationPopup(this._annotationsByID.get(id)!);
+				return;
 			}
+			// A long press on text selects a word (lib/touch-text-selection.ts)
+			this._touchTextSelection?.handleContextMenu(event);
 			return;
 		}
 		// Prevent native context menu
@@ -1704,6 +1755,11 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		if (selection?.rangeCount) {
 			this._lastSelectionRange = new PersistentRange(selection.getRangeAt(0));
 		}
+
+		// The selection's touch handles follow it
+		if (this._touchTextSelection) {
+			this._renderAnnotations();
+		}
 	}
 
 	private _handleAnnotationPointerDown = (id: string, event: React.PointerEvent) => {
@@ -1833,40 +1889,85 @@ abstract class DOMView<State extends DOMViewState, Data> {
 
 	private _handleAnnotationResizeStart = (id: string) => {
 		this._resizingAnnotationID = id;
-		let magnified = this._touchHandles && this._getMagnifierContent();
-		if (magnified) {
-			this._touchMagnifier ??= new DOMTouchMagnifier(this._iframeDocument);
-			this._touchMagnifier.start(magnified);
-		}
 		this._options.onSetAnnotationPopup(null);
 		this._iframeDocument.body.classList.add('resizing-annotation');
 	};
 
 	private _handleAnnotationResizeMove = (clientX: number, clientY: number, drag?: RangeDragMove) => {
 		this._handleRangeDragMove(clientX, clientY);
+		if (!drag) {
+			return;
+		}
+		if (this._draggingTextSelection) {
+			this._showTouchMagnifier(drag.aimX, drag.aimY, drag.range, clientY, SELECTION_COLOR);
+			return;
+		}
 		let annotation = this._resizingAnnotationID && this._annotationsByID.get(this._resizingAnnotationID);
-		if (this._touchMagnifier && drag && annotation) {
-			let line = getDraggedLine(drag.range, drag.aimY)
-				?? {
-					left: drag.aimX,
-					top: drag.aimY - DEFAULT_MAGNIFIED_LINE_HEIGHT / 2,
-					right: drag.aimX,
-					bottom: drag.aimY + DEFAULT_MAGNIFIED_LINE_HEIGHT / 2,
-				};
-			this._touchMagnifier.show({
-				// The middle of the line the end is on; across, the aim, kept within that line's
-				// text (an aim out in the margin would centre the loupe on blank page)
-				point: {
-					x: Math.min(Math.max(drag.aimX, line.left), line.right),
-					y: (line.top + line.bottom) / 2,
-				},
-				line,
-				fingerY: clientY,
-				range: drag.range,
-				color: annotation.color || '#ffd400',
-			});
+		if (annotation) {
+			this._showTouchMagnifier(drag.aimX, drag.aimY, drag.range, clientY,
+				annotation.color || '#ffd400');
 		}
 	};
+
+	/**
+	 * The loupe over a touch range drag: [range] is what the drag has made, (aimX, aimY) where
+	 * it aims, fingerY the finger. Starts the loupe if it isn't up.
+	 */
+	private _showTouchMagnifier(aimX: number, aimY: number, range: Range, fingerY: number, color: string) {
+		if (!this._touchMagnifier?.started) {
+			let magnified = this._getMagnifierContent();
+			if (!magnified) {
+				return;
+			}
+			this._touchMagnifier ??= new DOMTouchMagnifier(this._iframeDocument);
+			this._touchMagnifier.start(magnified);
+		}
+		let line = getDraggedLine(range, aimY)
+			?? {
+				left: aimX,
+				top: aimY - DEFAULT_MAGNIFIED_LINE_HEIGHT / 2,
+				right: aimX,
+				bottom: aimY + DEFAULT_MAGNIFIED_LINE_HEIGHT / 2,
+			};
+		this._touchMagnifier.show({
+			// The middle of the line the end is on; across, the aim, kept within that line's
+			// text (an aim out in the margin would centre the loupe on blank page)
+			point: {
+				x: Math.min(Math.max(aimX, line.left), line.right),
+				y: (line.top + line.bottom) / 2,
+			},
+			line,
+			fingerY,
+			range,
+			color,
+		});
+	}
+
+	private _handleTextSelectionResizeStart = () => {
+		this._draggingTextSelection = true;
+		this._options.onSetSelectionPopup(null);
+	};
+
+	private _handleTextSelectionResize = (range: Range) => {
+		let selection = this._iframeWindow.getSelection();
+		if (!selection) {
+			return;
+		}
+		selection.setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset);
+	};
+
+	private _handleTextSelectionResizeEnd = (_cancelled: boolean) => {
+		this._draggingTextSelection = false;
+		this._handleRangeDragEnd();
+		this._touchMagnifier?.stop();
+		this._tryUseTool();
+		this._renderAnnotations();
+	};
+
+	/** A touch range drag (an annotation's or the text selection's handle) is going on. */
+	protected get _isRangeDragging(): boolean {
+		return !!this._resizingAnnotationID || this._draggingTextSelection;
+	}
 
 	/**
 	 * What the loupe for touch range drags magnifies (DOMTouchMagnifier): the element
@@ -1940,6 +2041,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 	}
 
 	protected _handlePointerDown(event: PointerEvent) {
+		this._touchTextSelection?.handlePointerDown(event);
 		this._pendingIOSTap = null;
 		this._pendingIOSNote = null;
 		// Clean up in case this pointer was left behind in _handledPointerIDs,
@@ -2048,6 +2150,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 	}
 
 	protected _handlePointerUp(event: PointerEvent) {
+		this._touchTextSelection?.handlePointerUp(event);
 		// EPUB edge taps can already have queued an action during this pointerup.
 		if (event.type === 'pointercancel') {
 			this._pendingIOSTap = null;
@@ -2106,6 +2209,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 			if (!wasToolUsed
 					&& this._pointerMovementWhileDown <= 5
 					&& !this._handledPointerIDs.has(event.pointerId)
+					&& !this._touchTextSelection?.consumed(event.pointerId)
 					&& !this._hadSelectionOnPointerDown
 					&& !(event.target as Element).closest('a')) {
 				this.runOnConfirmedTap(event, () => this._options.onBackdropTap?.(event));
@@ -2119,6 +2223,9 @@ abstract class DOMView<State extends DOMViewState, Data> {
 	}
 
 	protected _handlePointerMove(event: PointerEvent) {
+		if (this._touchTextSelection?.handlePointerMove(event)) {
+			return;
+		}
 		this._handlePenSignal(event);
 		this._handlePointerMoveForReadAloud(event);
 
@@ -2368,7 +2475,8 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		//    initialized with { passive: false }.
 		// So we do it with a separate touchmove listener.
 		if (this._touchAnnotationStartPosition && (this._tool.type === 'highlight' || this._tool.type === 'underline')
-				|| this._resizingAnnotationID) {
+				|| this._isRangeDragging
+				|| this._touchTextSelection?.extending) {
 			event.preventDefault();
 		}
 		// Handle pinch-to-zoom
@@ -2633,6 +2741,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		// A view destroyed mid-drag (EPUB: the edge page-turn timers) gets no drag end
 		this._handleRangeDragEnd();
 		this._touchMagnifier?.stop();
+		this._touchTextSelection?.destroy();
 		this._clearPenActive();
 		this._overlayPopupDelayer.destroy();
 		this._annotationRenderRoot.unmount();

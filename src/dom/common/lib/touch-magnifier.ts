@@ -38,6 +38,11 @@ export class DOMTouchMagnifier {
 		this._doc = doc;
 	}
 
+	/** Whether a copy is up (between [start] and [stop]). */
+	get started(): boolean {
+		return !!this._root;
+	}
+
 	/** Copies [content] as it is laid out now into the loupe (hidden until [show]). */
 	start(content: HTMLElement) {
 		this.stop();
