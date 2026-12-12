@@ -1425,7 +1425,9 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 			let processor = this._find;
 			let result = await processor.next();
 			if (result) {
-				this.flow.scrollIntoView(result.range);
+				// Centred, as the snapshot view does: at the top, a scrolled book's result
+				// went under the host's bars
+				this.flow.scrollIntoView(result.range, { block: 'center' });
 			}
 			this._renderAnnotations();
 		}
@@ -1437,7 +1439,9 @@ class EPUBView extends DOMView<EPUBViewState, EPUBViewData> {
 			let processor = this._find;
 			let result = await processor.prev();
 			if (result) {
-				this.flow.scrollIntoView(result.range);
+				// Centred, as the snapshot view does: at the top, a scrolled book's result
+				// went under the host's bars
+				this.flow.scrollIntoView(result.range, { block: 'center' });
 			}
 			this._renderAnnotations();
 		}
