@@ -138,6 +138,11 @@ window.createView = (encodedOptions) => {
 		onSetSelectionPopup: (params) => {
 			postMessage('onSetSelectionPopup', params);
 		},
+		// PDF: {rect, annotation}, a note to offer where a long press away from text was
+		// held. The host adds it with addAnnotation
+		onSetNotePopup: (params) => {
+			postMessage('onSetNotePopup', params);
+		},
 		onSetAnnotationPopup: (params) => {
 			postMessage('onSetAnnotationPopup', params);
 		},

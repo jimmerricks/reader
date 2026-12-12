@@ -180,6 +180,8 @@ class View {
 				this._options.onSetSelectionPopup(params);
 			},
 			onSetAnnotationPopup: this._options.onSetAnnotationPopup,
+			// PDF, touch: a long press away from text offers a note there (optional)
+			onSetNotePopup: this._options.onSetNotePopup,
 			onSetFindState,
 			onSelectAnnotations: this._options.onSelectAnnotations,
 			onSetDataTransferAnnotations: nop,

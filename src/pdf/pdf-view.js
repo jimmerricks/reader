@@ -153,6 +153,9 @@ class PDFView {
 		this._onOpenLink = options.onOpenLink;
 		this._onSelectAnnotations = options.onSelectAnnotations;
 		this._onSetSelectionPopup = options.onSetSelectionPopup;
+		// Optional (Android): {rect, annotation} after a touch long press on the page away
+		// from text, a note the host may offer to add there
+		this._onSetNotePopup = options.onSetNotePopup;
 		this._onSetAnnotationPopup = options.onSetAnnotationPopup;
 		this._onSetOverlayPopup = options.onSetOverlayPopup;
 		this._onSetFindState = options.onSetFindState;
@@ -1952,6 +1955,37 @@ class PDFView {
 
 	// Where the selection popup goes: around the selection's first page part, or for
 	// a touch selection around all of it that is on screen (null if none is)
+	// A touch long press on the page away from text (PDFTouchTextSelection): tell the host
+	// where a note would go, centred on the press, for it to offer one. Returns whether
+	// the host was told, and so whether the press was used
+	_openNotePopup(position) {
+		if (this._readOnly || !this._onSetNotePopup) {
+			return false;
+		}
+		let { pageIndex } = position;
+		let [x, y] = position.rects[0];
+		let notePosition = {
+			pageIndex,
+			rects: [[
+				x - PDF_NOTE_DIMENSIONS / 2,
+				y - PDF_NOTE_DIMENSIONS / 2,
+				x + PDF_NOTE_DIMENSIONS / 2,
+				y + PDF_NOTE_DIMENSIONS / 2
+			]]
+		};
+		this._onSetNotePopup({
+			rect: this.getClientRectForPopup(notePosition),
+			annotation: {
+				type: 'note',
+				color: this._tools?.note?.color,
+				pageLabel: this._getPageLabel(pageIndex, true),
+				sortIndex: getSortIndex(this._pdfPages, notePosition),
+				position: notePosition
+			}
+		});
+		return true;
+	}
+
 	_getSelectionPopupRect() {
 		if (this._touchTextSelection) {
 			return this._touchTextSelection.getPopupRect();
