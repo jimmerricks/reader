@@ -79,8 +79,8 @@ export class DOMTouchTextSelection {
 	// Pointers that made a long press: their pointerup is no tap
 	private _consumed = new Set<number>();
 
-	// A touch is down: the WebView's own selection is refused until it lifts
-	private _touchDown = 0;
+	// Touches that are down: the WebView's own selection is refused until they lift
+	private _touches = new Set<number>();
 
 	constructor(host: TouchTextSelectionHost) {
 		this._host = host;
@@ -97,7 +97,7 @@ export class DOMTouchTextSelection {
 
 	/** selectstart, capturing: the WebView's long-press word selection. */
 	handleSelectStart(event: Event) {
-		if (this._touchDown) {
+		if (this._touches.size) {
 			event.preventDefault();
 		}
 	}
@@ -106,7 +106,11 @@ export class DOMTouchTextSelection {
 		if (!isTouch(event)) {
 			return;
 		}
-		this._touchDown++;
+		// A primary pointer is the first touch down, so any other still listed lifted unseen
+		if (event.isPrimary) {
+			this._touches.clear();
+		}
+		this._touches.add(event.pointerId);
 		this._consumed.delete(event.pointerId);
 		// A second finger means a pinch or a scroll, not a long press
 		if (this._press || !event.isPrimary) {
@@ -141,10 +145,13 @@ export class DOMTouchTextSelection {
 		return true;
 	}
 
+	/**
+	 * pointerup and pointercancel, capturing: the annotation layer stops a tap's pointerup on a
+	 * highlight, and a touch missed here would refuse every later tap's selection change (the tap
+	 * that should clear the selection)
+	 */
 	handlePointerUp(event: PointerEvent) {
-		if (isTouch(event)) {
-			this._touchDown = Math.max(0, this._touchDown - 1);
-		}
+		this._touches.delete(event.pointerId);
 		if (this._press?.pointerId === event.pointerId) {
 			this._cancelPress();
 		}

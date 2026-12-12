@@ -447,6 +447,10 @@ abstract class DOMView<State extends DOMViewState, Data> {
 			this._touchTextSelection = touchTextSelection;
 			this._iframeDocument.addEventListener('selectstart',
 				event => touchTextSelection.handleSelectStart(event), true);
+			for (let type of ['pointerup', 'pointercancel'] as const) {
+				this._iframeDocument.addEventListener(type,
+					event => touchTextSelection.handlePointerUp(event), true);
+			}
 		}
 
 		this._iframeDocument.body.addEventListener('pointerleave', this._handlePointerLeave.bind(this));
@@ -2150,7 +2154,6 @@ abstract class DOMView<State extends DOMViewState, Data> {
 	}
 
 	protected _handlePointerUp(event: PointerEvent) {
-		this._touchTextSelection?.handlePointerUp(event);
 		// EPUB edge taps can already have queued an action during this pointerup.
 		if (event.type === 'pointercancel') {
 			this._pendingIOSTap = null;
