@@ -173,7 +173,12 @@ class View {
 			onAddAnnotation,
 			onUpdateAnnotations,
 			onOpenLink: this._options.onOpenLink,
-			onSetSelectionPopup: this._options.onSetSelectionPopup,
+			onSetSelectionPopup: (params) => {
+				// As the desktop Reader does through its state: the view moves, hides and
+				// brings back its selection popup only while it knows one is open
+				this._activeView?.setSelectionPopup(params || null);
+				this._options.onSetSelectionPopup(params);
+			},
 			onSetAnnotationPopup: this._options.onSetAnnotationPopup,
 			onSetFindState,
 			onSelectAnnotations: this._options.onSelectAnnotations,
