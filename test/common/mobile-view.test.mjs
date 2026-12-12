@@ -16,6 +16,7 @@ export default class FakePDFView {
 	setSelectedAnnotationIDs(value) { this.calls.push(['setSelectedAnnotationIDs', value]); }
 	setOutline(value) { this.calls.push(['setOutline', value]); }
 	setScrollMode(value) { this.calls.push(['setScrollMode', value]); }
+	setSelectionPopup(value) { this.calls.push(['setSelectionPopup', value]); }
 	renderThumbnails(pageIndexes, options) { this.calls.push(['renderThumbnails', pageIndexes, options]); }
 	enterPassword(value) {
 		this.calls.push(['enterPassword', value]);
@@ -376,4 +377,27 @@ test('standalone Reading Mode reports when the SDT is unavailable', async () => 
 	assert.equal(view._view, null);
 	assert.equal(failed, 1);
 	assert.equal(initialized, 0);
+});
+
+test('mobile View passes on only changes of the selection popup', () => {
+	let popups = [];
+	let { pdfView } = createMobileView({ onSetSelectionPopup: params => popups.push(params) });
+	let popup = { rect: [1, 2, 3, 4], annotation: { text: 'word' } };
+	let moved = { rect: [1, 12, 3, 14], annotation: { text: 'word' } };
+
+	pdfView.options.onSetSelectionPopup();
+	pdfView.options.onSetSelectionPopup(popup);
+	pdfView.options.onSetSelectionPopup({ ...popup });
+	pdfView.options.onSetSelectionPopup(moved);
+	pdfView.options.onSetSelectionPopup(null);
+	pdfView.options.onSetSelectionPopup();
+	pdfView.options.onSetSelectionPopup(popup);
+
+	assert.deepEqual(popups, [popup, moved, null, popup]);
+	assert.deepEqual(pdfView.calls, [
+		['setSelectionPopup', popup],
+		['setSelectionPopup', moved],
+		['setSelectionPopup', null],
+		['setSelectionPopup', popup],
+	]);
 });

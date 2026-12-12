@@ -117,6 +117,9 @@ class View {
 
 	// The view the user currently interacts with: the Reading Mode overlay
 	// when enabled, otherwise the base view
+	// The selection popup last passed on to the app, as JSON; null while none is open
+	_shownSelectionPopup = null;
+
 	get _activeView() {
 		return this._sdtView || this._view;
 	}
@@ -174,6 +177,14 @@ class View {
 			onUpdateAnnotations,
 			onOpenLink: this._options.onOpenLink,
 			onSetSelectionPopup: (params) => {
+				// Only changes reach the app. The views ask again for the popup they already
+				// show (a DOM view on each selectionchange, both on a resize), and an app
+				// that draws its own bar rebuilds it on each request: a flicker
+				let shown = params ? JSON.stringify(params) : null;
+				if (shown === this._shownSelectionPopup) {
+					return;
+				}
+				this._shownSelectionPopup = shown;
 				// As the desktop Reader does through its state: the view moves, hides and
 				// brings back its selection popup only while it knows one is open
 				this._activeView?.setSelectionPopup(params || null);
