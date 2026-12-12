@@ -542,6 +542,23 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		this._iframeWindow.getSelection()?.removeAllRanges();
 	}
 
+	// A note on the selection's paragraph (Android's selection popup offers one for a
+	// selected word; getNoteBlock), selected for the host to open its editor. The
+	// selection goes: the note is about the paragraph, not the selected text
+	addNoteToSelection(color?: string): WADMAnnotation | null {
+		if (this._options.readOnly) {
+			return null;
+		}
+		let annotation = this._getAnnotationFromTextSelection('note', color || this._options.tools?.note?.color);
+		if (!annotation) {
+			return null;
+		}
+		let added = this._options.onAddAnnotation(this._finalizeAnnotation(annotation), true);
+		this.clearSelection();
+		this._renderAnnotations(true);
+		return added;
+	}
+
 	protected _getAnnotationDisplayedRange(annotation: Partial<WADMAnnotation> & Pick<WADMAnnotation, 'type' | 'position'>): Range | null {
 		return this.toDisplayedRange(annotation.position);
 	}

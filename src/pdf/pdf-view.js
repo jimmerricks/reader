@@ -1021,6 +1021,38 @@ class PDFView {
 		this._render();
 	}
 
+	// A note over the middle of the selection's first line (Android's selection popup
+	// offers one for a selected word), selected for the host to open its editor. The
+	// selection goes: it has become the note's place, as a highlight made from it
+	addNoteToSelection(color) {
+		let selectionRange = this._selectionRanges[0];
+		if (this._readOnly || !selectionRange || selectionRange.collapsed) {
+			return null;
+		}
+		let { pageIndex, rects } = selectionRange.position;
+		let [x1, y1, x2, y2] = rects[0];
+		let x = (x1 + x2) / 2;
+		let y = (y1 + y2) / 2;
+		let position = {
+			pageIndex,
+			rects: [[
+				x - PDF_NOTE_DIMENSIONS / 2,
+				y - PDF_NOTE_DIMENSIONS / 2,
+				x + PDF_NOTE_DIMENSIONS / 2,
+				y + PDF_NOTE_DIMENSIONS / 2
+			]]
+		};
+		let annotation = this._onAddAnnotation({
+			type: 'note',
+			color: color || this._tools?.note?.color,
+			pageLabel: this._getPageLabel(pageIndex, true),
+			sortIndex: getSortIndex(this._pdfPages, position),
+			position
+		}, true);
+		this.clearSelection();
+		return annotation;
+	}
+
 	navigateToSDTBlock(sdtData, blockIndex) {
 		let pagesCount = sdtData?.catalog?.pages?.length ?? 0;
 		for (let pageIdx = 0; pageIdx < pagesCount; pageIdx++) {

@@ -205,6 +205,14 @@ window.clearSelection = () => {
 	window._view?.clearSelection();
 };
 
+// The selection popup's Note: a note on the selection's paragraph (EPUB, snapshot) or
+// over the selected word (PDF), in options.color. It comes back through onSaveAnnotations
+// as a new note, selected
+window.addNoteToSelection = (options) => {
+	log("Add note to selection");
+	window._view?.addNoteToSelection(options?.color);
+};
+
 // Memory pressure (Android's onTrimMemory): keep only what's on screen. No visible effect
 window.trimMemory = () => {
 	log("Trim memory");

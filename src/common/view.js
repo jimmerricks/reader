@@ -644,6 +644,12 @@ class View {
 		this._activeView?.clearSelection?.();
 	}
 
+	// A note for the text selection: on its paragraph in an EPUB or snapshot, over the
+	// selected word in a PDF. The selection is cleared
+	addNoteToSelection(color) {
+		return this._activeView?.addNoteToSelection?.(color) || null;
+	}
+
 	// Release as much memory as possible without a visible effect, e.g. on the host
 	// app's memory-pressure signal. As Reader.trimMemory, which mobile hosts don't use:
 	// only the PDF view has anything to release (pages off screen, worker-side fonts
