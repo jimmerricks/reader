@@ -31,7 +31,7 @@ import {
 //
 // A long press on text selects the word under the finger (the nearest glyph within
 // reach, so a press in a margin selects nothing: there the host may offer a note,
-// onSetNotePopup); keeping the finger down and
+// text or a drawing, onSetPagePopup); keeping the finger down and
 // moving extends the selection word by word, as on Android. The end sticks to the word
 // it is on until the finger leaves that word by a few screen pixels, so a finger that
 // wobbles (as every finger does through a long press) doesn't spill the selection onto
@@ -525,9 +525,9 @@ export class PDFTouchTextSelection {
 		let { scale } = this._win.PDFViewerApplication.pdfViewer._pages[pageIndex].viewport;
 		let index = findGlyphNear(chars, position.rects[0].slice(0, 2), LONG_PRESS_REACH / scale);
 		if (index < 0) {
-			// Away from text: the host may offer a note there. Triggered, so the release
-			// isn't a tap (which would toggle the host's bars)
-			if (view._openNotePopup(position)) {
+			// Away from text: the host may offer a note, text or drawing there. Triggered,
+			// so the release isn't a tap (which would toggle the host's bars)
+			if (view._openPagePopup(position)) {
 				view._clearPendingBackdropTap();
 				view.action = { type: 'none', triggered: true };
 			}

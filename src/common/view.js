@@ -191,8 +191,8 @@ class View {
 				this._options.onSetSelectionPopup(params);
 			},
 			onSetAnnotationPopup: this._options.onSetAnnotationPopup,
-			// PDF, touch: a long press away from text offers a note there (optional)
-			onSetNotePopup: this._options.onSetNotePopup,
+			// PDF, touch: a long press away from text offers what can go there (optional)
+			onSetPagePopup: this._options.onSetPagePopup,
 			onSetFindState,
 			onSelectAnnotations: this._options.onSelectAnnotations,
 			onSetDataTransferAnnotations: nop,
@@ -661,6 +661,11 @@ class View {
 	// selected word in a PDF. The selection is cleared
 	addNoteToSelection(color) {
 		return this._activeView?.addNoteToSelection?.(color) || null;
+	}
+
+	// PDF: a text annotation at position's point, its inline editor focused
+	addTextAt(position, color, size) {
+		return this._activeView?.addTextAt?.(position, color, size) || null;
 	}
 
 	// Release as much memory as possible without a visible effect, e.g. on the host

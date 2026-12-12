@@ -138,10 +138,11 @@ window.createView = (encodedOptions) => {
 		onSetSelectionPopup: (params) => {
 			postMessage('onSetSelectionPopup', params);
 		},
-		// PDF: {rect, annotation}, a note to offer where a long press away from text was
-		// held. The host adds it with addAnnotation
-		onSetNotePopup: (params) => {
-			postMessage('onSetNotePopup', params);
+		// PDF: {rect, position, annotation} where a long press away from text was held:
+		// the host offers a note (annotation, for addAnnotation), text (position, for
+		// addTextAt) or a drawing there
+		onSetPagePopup: (params) => {
+			postMessage('onSetPagePopup', params);
 		},
 		onSetAnnotationPopup: (params) => {
 			postMessage('onSetAnnotationPopup', params);
@@ -216,6 +217,13 @@ window.clearSelection = () => {
 window.addNoteToSelection = (options) => {
 	log("Add note to selection");
 	window._view?.addNoteToSelection(options?.color);
+};
+
+// The page popup's Text: a text annotation at options.position's point (PDF), in
+// options.color, its inline editor focused
+window.addTextAt = (options) => {
+	log("Add text");
+	window._view?.addTextAt(options.position, options?.color, options?.size);
 };
 
 // Memory pressure (Android's onTrimMemory): keep only what's on screen. No visible effect

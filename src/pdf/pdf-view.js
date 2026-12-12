@@ -153,9 +153,9 @@ class PDFView {
 		this._onOpenLink = options.onOpenLink;
 		this._onSelectAnnotations = options.onSelectAnnotations;
 		this._onSetSelectionPopup = options.onSetSelectionPopup;
-		// Optional (Android): {rect, annotation} after a touch long press on the page away
-		// from text, a note the host may offer to add there
-		this._onSetNotePopup = options.onSetNotePopup;
+		// Optional (Android): {rect, position, annotation} after a touch long press on the
+		// page away from text, for the host to offer what can go there (_openPagePopup)
+		this._onSetPagePopup = options.onSetPagePopup;
 		this._onSetAnnotationPopup = options.onSetAnnotationPopup;
 		this._onSetOverlayPopup = options.onSetOverlayPopup;
 		this._onSetFindState = options.onSetFindState;
@@ -1953,13 +1953,12 @@ class PDFView {
 		}
 	}
 
-	// Where the selection popup goes: around the selection's first page part, or for
-	// a touch selection around all of it that is on screen (null if none is)
 	// A touch long press on the page away from text (PDFTouchTextSelection): tell the host
-	// where a note would go, centred on the press, for it to offer one. Returns whether
-	// the host was told, and so whether the press was used
-	_openNotePopup(position) {
-		if (this._readOnly || !this._onSetNotePopup) {
+	// what can go there, for it to offer: the press's point (position, for addTextAt) and
+	// a note centred on it (annotation, ready for addAnnotation). Returns whether the host
+	// was told, and so whether the press was used
+	_openPagePopup(position) {
+		if (this._readOnly || !this._onSetPagePopup) {
 			return false;
 		}
 		let { pageIndex } = position;
@@ -1973,8 +1972,9 @@ class PDFView {
 				y + PDF_NOTE_DIMENSIONS / 2
 			]]
 		};
-		this._onSetNotePopup({
+		this._onSetPagePopup({
 			rect: this.getClientRectForPopup(notePosition),
+			position: { pageIndex, rects: [[x, y, x, y]] },
 			annotation: {
 				type: 'note',
 				color: this._tools?.note?.color,
@@ -1986,6 +1986,37 @@ class PDFView {
 		return true;
 	}
 
+	// A text annotation at position's point, as the text tool places one on a tap, and its
+	// inline editor focused (Android's page popup offers Text after a long press). Font size
+	// from the text tool, else 14 (Zotero's default)
+	addTextAt(position, color, size) {
+		if (this._readOnly) {
+			return null;
+		}
+		let fontSize = size || this._tools?.text?.size || 14;
+		let [x, y] = position.rects[0];
+		let textPosition = {
+			pageIndex: position.pageIndex,
+			fontSize,
+			rotation: 0,
+			rects: [[x - fontSize / 2, y - fontSize / 2, x + fontSize / 2, y + fontSize / 2]]
+		};
+		let annotation = this._onAddAnnotation({
+			type: 'text',
+			color: color || this._tools?.text?.color,
+			pageLabel: this._getPageLabel(position.pageIndex, true),
+			sortIndex: getSortIndex(this._pdfPages, textPosition),
+			position: textPosition
+		});
+		if (annotation) {
+			this._onSelectAnnotations([annotation.id], null, { inlineTextEditing: true });
+			this._focusTextAnnotation(annotation.id);
+		}
+		return annotation;
+	}
+
+	// Where the selection popup goes: around the selection's first page part, or for
+	// a touch selection around all of it that is on screen (null if none is)
 	_getSelectionPopupRect() {
 		if (this._touchTextSelection) {
 			return this._touchTextSelection.getPopupRect();
