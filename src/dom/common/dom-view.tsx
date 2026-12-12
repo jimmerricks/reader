@@ -63,6 +63,7 @@ import {
 	throttle
 } from "../../common/lib/utilities";
 import { closestElement, getContainingBlock, getLang, isBlock, isRTL } from "./lib/nodes";
+import { getNoteBlock } from "./lib/note-target";
 import { debounce } from "../../common/lib/debounce";
 import {
 	expandRect,
@@ -673,7 +674,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 			if (!element) {
 				return null;
 			}
-			let blockElement = getContainingBlock(element);
+			let blockElement = this._getNoteBlock(element);
 			if (!blockElement) {
 				return null;
 			}
@@ -1310,6 +1311,11 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		return annotation;
 	}
 
+	// The paragraph (or other block of text) a note about element goes on (note-target.ts)
+	protected _getNoteBlock(element: Element): Element | null {
+		return getNoteBlock(element, isBlock);
+	}
+
 	protected _getNoteTargetRange(event: PointerEvent | DragEvent): Range | null {
 		// Use composedPath()[0] to get the actual target, even if it's within a shadow tree
 		let target = event.composedPath()[0] as Element;
@@ -1324,15 +1330,24 @@ abstract class DOMView<State extends DOMViewState, Data> {
 				target.closest('[data-annotation-id]')!.getAttribute('data-annotation-id')!
 			)!;
 			let annotationRange = this.toDisplayedRange(annotation.position)!;
-			range.setStart(annotationRange.startContainer, annotationRange.startOffset);
-			range.setEnd(annotationRange.endContainer, annotationRange.endOffset);
+			// With inline notes a note always belongs to a paragraph as a whole (its marker
+			// goes after the paragraph's last word), also when the tap lands on a highlight
+			let annotationElement = this._inlineNotes && closestElement(annotationRange.startContainer);
+			let blockElement = annotationElement && this._getNoteBlock(annotationElement);
+			if (blockElement) {
+				range.selectNode(blockElement);
+			}
+			else {
+				range.setStart(annotationRange.startContainer, annotationRange.startOffset);
+				range.setEnd(annotationRange.endContainer, annotationRange.endOffset);
+			}
 		}
 		else {
 			let pos = supportsCaretPositionFromPoint()
 				&& caretPositionFromPoint(this._iframeDocument, event.clientX, event.clientY);
 			let element = closestElement(pos ? pos.offsetNode : target);
 			if (!element) return null;
-			let blockElement = getContainingBlock(element);
+			let blockElement = this._getNoteBlock(element);
 			if (!blockElement) return null;
 			range.selectNode(blockElement);
 		}
@@ -1589,7 +1604,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 					this._iframeWindow.innerHeight / 2
 				);
 				let elem = pos && closestElement(pos.offsetNode);
-				let block = elem && getContainingBlock(elem);
+				let block = elem && this._getNoteBlock(elem);
 				if (block) {
 					let range = this._iframeDocument.createRange();
 					range.selectNode(block);
