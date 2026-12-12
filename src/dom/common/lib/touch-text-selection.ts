@@ -20,23 +20,25 @@
 //
 // The handles at the selection's ends are the overlay's (the teardrops a selected highlight
 // gets, lib/touch-handles.ts), and so is their drag.
+//
+// A tap clears the selection, here, before the view's pointerup sees it. Left to the WebView,
+// the selection only goes at the mouse events Chromium makes after the touch, so the view's
+// pointerup found it still there and put the selection popup back up for a moment.
 
 import { caretPositionFromPoint } from './range';
 import { getWordBounds } from './word-bounds';
+import {
+	EXTEND_REACH,
+	isTouch,
+	LONG_PRESS_REACH,
+	LONG_PRESS_SLOP,
+	TAP_SLOP,
+	WORD_STICKINESS,
+} from '../../../common/lib/touch-selection';
 
 // If the WebView's long press (contextmenu) doesn't come: well after Android's long-press
 // timeout (500 ms by default, up to 1.5 s with the accessibility setting)
 const LONG_PRESS_FALLBACK_DELAY = 2000;
-// Movement that cancels a pending long press (scrolling starts beyond this anyway)
-const LONG_PRESS_SLOP = 8;
-// How far from a character a long press may land and still mean it, CSS px
-const LONG_PRESS_REACH = 12;
-// How far a finger extending the selection may stray from the word the selection ends on
-// and still keep it, CSS px
-const WORD_STICKINESS = 6;
-// How far from text that finger may be and still reach a word, CSS px: well beyond the
-// long press's reach, since it is moving towards text it means
-const EXTEND_REACH = 40;
 
 export type TouchTextSelectionHost = {
 	readonly doc: Document;
@@ -61,6 +63,12 @@ type Press = {
 	timeout: number;
 };
 
+type Tap = {
+	pointerId: number;
+	x: number;
+	y: number;
+};
+
 type Extend = {
 	pointerId: number;
 	// The word the long press selected: the selection always keeps all of it
@@ -75,6 +83,9 @@ export class DOMTouchTextSelection {
 	private _press: Press | null = null;
 
 	private _extend: Extend | null = null;
+
+	// A touch that went down while there was a selection, and may be a tap that clears it
+	private _tap: Tap | null = null;
 
 	// Pointers that made a long press: their pointerup is no tap
 	private _consumed = new Set<number>();
@@ -93,6 +104,7 @@ export class DOMTouchTextSelection {
 	destroy() {
 		this._cancelPress();
 		this._extend = null;
+		this._tap = null;
 	}
 
 	/** selectstart, capturing: the WebView's long-press word selection. */
@@ -112,13 +124,18 @@ export class DOMTouchTextSelection {
 		}
 		this._touches.add(event.pointerId);
 		this._consumed.delete(event.pointerId);
+		let target = event.composedPath()[0] as Element;
+		// A touch on one of the selection's handles starts its drag, never a tap
+		this._tap = event.isPrimary && !this._host.doc.getSelection()?.isCollapsed
+				&& !target.closest?.('.touch-handle')
+			? { pointerId: event.pointerId, x: event.clientX, y: event.clientY }
+			: null;
 		// A second finger means a pinch or a scroll, not a long press
 		if (this._press || !event.isPrimary) {
 			this._cancelPress();
 			return;
 		}
-		if (!this._host.canSelect(event)
-				|| (event.composedPath()[0] as Element).closest?.('.annotation-container')) {
+		if (!this._host.canSelect(event) || target.closest?.('.annotation-container')) {
 			return;
 		}
 		let win = this._host.doc.defaultView!;
@@ -132,6 +149,11 @@ export class DOMTouchTextSelection {
 
 	/** Returns true if the move extends the selection (the view shouldn't scroll for it). */
 	handlePointerMove(event: PointerEvent): boolean {
+		let tap = this._tap;
+		if (tap && event.pointerId === tap.pointerId
+				&& Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > TAP_SLOP) {
+			this._tap = null;
+		}
 		let press = this._press;
 		if (press && event.pointerId === press.pointerId
 				&& Math.hypot(event.clientX - press.x, event.clientY - press.y) > LONG_PRESS_SLOP) {
@@ -152,6 +174,15 @@ export class DOMTouchTextSelection {
 	 */
 	handlePointerUp(event: PointerEvent) {
 		this._touches.delete(event.pointerId);
+		let tap = this._tap;
+		if (tap?.pointerId === event.pointerId) {
+			this._tap = null;
+			if (event.type === 'pointerup'
+					&& !this._consumed.has(event.pointerId)
+					&& Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_SLOP) {
+				this._host.doc.getSelection()?.removeAllRanges();
+			}
+		}
 		if (this._press?.pointerId === event.pointerId) {
 			this._cancelPress();
 		}
@@ -202,6 +233,7 @@ export class DOMTouchTextSelection {
 		}
 		// A long press is no tap, whether or not it finds a word
 		this._consumed.add(press.pointerId);
+		this._tap = null;
 		let word = getWordAt(this._host.doc, press.x, press.y, LONG_PRESS_REACH, this._host.lang());
 		if (!word) {
 			return;
@@ -237,14 +269,6 @@ export class DOMTouchTextSelection {
 			this._host.onExtend(x, y, selection.getRangeAt(0));
 		}
 	}
-}
-
-/**
- * A finger. Chromium gives an empty pointerType for a contact of unknown tool type, which is
- * what Android 7's `input` command makes (the emulator tests); a stylus is 'pen'.
- */
-function isTouch(event: PointerEvent): boolean {
-	return event.pointerType === 'touch' || event.pointerType === '';
 }
 
 /**
