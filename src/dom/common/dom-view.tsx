@@ -29,6 +29,7 @@ import { createRoot, Root } from "react-dom/client";
 import { AnnotationOverlay, DisplayedAnnotation, RangeDragMove, TextSelectionHandlesProps } from "./components/overlay/annotation-overlay";
 import { DOMTouchMagnifier, getDraggedLine } from "./lib/touch-magnifier";
 import { DOMTouchTextSelection } from "./lib/touch-text-selection";
+import { SCROLL_SETTLE_DELAY } from "../../common/lib/touch-selection";
 import React from "react";
 import { isSelector, Selector } from "./lib/selector";
 import {
@@ -212,6 +213,10 @@ abstract class DOMView<State extends DOMViewState, Data> {
 
 	// A touch handle of the text selection is being dragged
 	private _draggingTextSelection = false;
+
+	// Mobile touch handles: the selection popup is hidden while the page scrolls, and this
+	// brings it back once the scroll settles
+	private _selectionPopupScrollTimeout: number | null = null;
 
 	// inlineNotes: a note is placed by a confirmed tap and its marker drawn after the last
 	// word of its paragraph on screen, not in the margin
@@ -690,6 +695,9 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		if (this._tool.type == 'pointer') {
 			// The popup waits until the finger making a touch selection lifts
 			if (this._touchTextSelection?.extending || this._draggingTextSelection) {
+				if (this._selectionPopup) {
+					this._options.onSetSelectionPopup(null);
+				}
 				return false;
 			}
 			if (this._gotPointerUp || this._options.mobile) {
@@ -828,7 +836,11 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		this._repositionPopups();
 	}
 
-	protected _repositionPopups() {
+	/**
+	 * @param scrolled The page scrolled: with touch handles, the selection popup hides until
+	 *   the scroll settles instead of following it
+	 */
+	protected _repositionPopups(scrolled = false) {
 		// Update annotation popup position
 		if (this._annotationPopup) {
 			let { annotation } = this._annotationPopup;
@@ -840,7 +852,10 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		}
 
 		// Update selection popup position
-		if (this._selectionPopup) {
+		if (scrolled && this._touchTextSelection) {
+			this._hideSelectionPopupForScroll();
+		}
+		else if (this._selectionPopup) {
 			let selection = this._iframeWindow.getSelection();
 			if (selection) {
 				this._openSelectionPopup(selection);
@@ -849,6 +864,35 @@ abstract class DOMView<State extends DOMViewState, Data> {
 
 		// Close overlay popup
 		this._options.onSetOverlayPopup();
+	}
+
+	/**
+	 * The selection popup is placed once, in screen coordinates, so as the PDF view does with
+	 * touch selections (and Android with its selection toolbar), it hides while the page
+	 * scrolls and comes back over the selection when the scroll settles. Following the scroll
+	 * instead would ask the host for a new popup every frame.
+	 */
+	private _hideSelectionPopupForScroll() {
+		let selection = this._iframeWindow.getSelection();
+		if (!selection || selection.isCollapsed) {
+			return;
+		}
+		if (this._selectionPopup) {
+			this._options.onSetSelectionPopup(null);
+		}
+		if (this._selectionPopupScrollTimeout !== null) {
+			this._iframeWindow.clearTimeout(this._selectionPopupScrollTimeout);
+		}
+		this._selectionPopupScrollTimeout = this._iframeWindow.setTimeout(() => {
+			this._selectionPopupScrollTimeout = null;
+			let selection = this._iframeWindow.getSelection();
+			if (this._tool.type === 'pointer'
+					&& selection && !selection.isCollapsed
+					&& !this._touchTextSelection?.extending
+					&& !this._draggingTextSelection) {
+				this._openSelectionPopup(selection);
+			}
+		}, SCROLL_SETTLE_DELAY);
 	}
 
 	protected _renderAnnotations(synchronous = false) {
@@ -2617,7 +2661,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		}
 		requestAnimationFrame(() => {
 			this._renderAnnotations();
-			this._repositionPopups();
+			this._repositionPopups(true);
 		});
 	}
 
@@ -2642,7 +2686,7 @@ abstract class DOMView<State extends DOMViewState, Data> {
 			}
 			requestAnimationFrame(() => {
 				this._renderAnnotations(true);
-				this._repositionPopups();
+				this._repositionPopups(true);
 			});
 		}
 	}
@@ -2745,6 +2789,9 @@ abstract class DOMView<State extends DOMViewState, Data> {
 		this._handleRangeDragEnd();
 		this._touchMagnifier?.stop();
 		this._touchTextSelection?.destroy();
+		if (this._selectionPopupScrollTimeout !== null) {
+			this._iframeWindow.clearTimeout(this._selectionPopupScrollTimeout);
+		}
 		this._clearPenActive();
 		this._overlayPopupDelayer.destroy();
 		this._annotationRenderRoot.unmount();
