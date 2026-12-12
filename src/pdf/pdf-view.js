@@ -71,6 +71,7 @@ import { getPageBlockSpan } from '../../structured-document-text/src/pages';
 import { createSDTBlockCropProvider } from './lib/sdt-block-crops';
 import { PDFNativeTextSelection } from './native-text-selection';
 import { PDFTouchTextSelection } from './touch-text-selection';
+import { isTouch, TAP_SLOP } from '../common/lib/touch-selection';
 import { PDFDocumentData } from './pdf-document-data.mjs';
 import { PDFSearchController } from './pdf-search-controller.mjs';
 import { getPageScrollTarget, getScrollTarget } from './scroll-target.mjs';
@@ -3462,7 +3463,7 @@ class PDFView {
 		// A touch selection survives a touch-down: it can start a scroll (between pages
 		// too); a tap clears the selection on release instead
 		let keepTouchSelection = !!this._touchTextSelection
-			&& event.pointerType === 'touch'
+			&& isTouch(event)
 			&& !this._isSelectionCollapsed();
 		if (!position) {
 			if (!keepTouchSelection) {
@@ -4240,10 +4241,10 @@ class PDFView {
 		// ends in pointercancel instead)
 		if ((!this.action || this.action.type === 'none')
 				&& this._touchTextSelection
-				&& event.pointerType === 'touch'
+				&& isTouch(event)
 				&& !this._isSelectionCollapsed()
 				&& this._pointerDownTap
-				&& Math.hypot(event.clientX - this._pointerDownTap.x, event.clientY - this._pointerDownTap.y) <= 10) {
+				&& Math.hypot(event.clientX - this._pointerDownTap.x, event.clientY - this._pointerDownTap.y) <= TAP_SLOP) {
 			this._setSelectionRanges();
 		}
 

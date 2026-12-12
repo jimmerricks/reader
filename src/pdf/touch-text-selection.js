@@ -14,6 +14,14 @@ import {
 } from './touch-selection-handles.mjs';
 import { TouchMagnifier } from './touch-magnifier';
 import { SELECTION_COLOR } from '../common/defines';
+import {
+	EXTEND_REACH,
+	isTouch,
+	LONG_PRESS_REACH,
+	LONG_PRESS_SLOP,
+	SCROLL_SETTLE_DELAY,
+	WORD_STICKINESS,
+} from '../common/lib/touch-selection';
 
 // Touch text selection for mobile PDF views in 'reader' mode (PDFView's
 // touchTextSelection option): the reader selects from its own glyph boxes instead of
@@ -41,22 +49,13 @@ import { SELECTION_COLOR } from '../common/defines';
 // During any of these drags a magnifier above the finger shows the text at the drag
 // point (touch-magnifier.js).
 
+// Distances, times and what counts as a finger are shared with the DOM views
+// (common/lib/touch-selection.js).
+
 // Android's default long-press timeout is 400-500 ms
 const LONG_PRESS_DELAY = 450;
-// Movement that cancels a pending long press (scrolling starts beyond this anyway)
-const LONG_PRESS_SLOP = 8;
-// How far from a glyph a long press may land and still mean it, CSS px
-const LONG_PRESS_REACH = 12;
-// Quiet time after which a scroll counts as over
-const SCROLL_SETTLE_DELAY = 250;
 // How far from the drag point the magnifier looks for the line it shows, CSS px
 const MAGNIFIER_REACH = 40;
-// How far a finger extending a long-press selection may stray from the word the
-// selection ends on and still keep it, CSS px
-const WORD_STICKINESS = 6;
-// How far from text that finger may be and still reach a word, CSS px: well beyond the
-// long press's reach, since it is moving towards text it means
-const EXTEND_REACH = 40;
 
 export class PDFTouchTextSelection {
 	constructor(view) {
@@ -80,7 +79,7 @@ export class PDFTouchTextSelection {
 	// Called for every pointerdown before the view's own handling. Returns true if
 	// the event was consumed
 	handlePointerDown(event) {
-		if (event.type !== 'pointerdown' || event.pointerType !== 'touch') {
+		if (event.type !== 'pointerdown' || !isTouch(event)) {
 			return false;
 		}
 		// A second finger means a pinch or a scroll, not a long press
@@ -104,7 +103,7 @@ export class PDFTouchTextSelection {
 	}
 
 	handlePointerMove(event) {
-		if (event.pointerType === 'touch') {
+		if (isTouch(event)) {
 			this._lastMove = {
 				clientX: event.clientX,
 				clientY: event.clientY,
