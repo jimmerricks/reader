@@ -253,7 +253,8 @@ class PDFView {
 				(this._iframeWindow?.PDFViewerApplication?.pdfViewer?.currentPageNumber || 1) - 1
 			),
 			onState: state => this._onSetFindState(state),
-			onNavigate: position => this.navigateToPosition(position),
+			// A result is shown clear of the host's bars, which show while searching
+			onNavigate: position => this.navigateToPosition(position, { clearOfInsets: true }),
 			onChange: () => {
 				this.a11yWillPlaceVirtCursorOnSearchResult();
 				this._render();
@@ -1390,6 +1391,7 @@ class PDFView {
 				clientWidth,
 				clientHeight,
 				horizontal,
+				insets: options.clearOfInsets ? this._contentInsets : null,
 			});
 			left = pageTarget.left;
 			// Don't hide a cross-page annotation's continuation below the viewport.

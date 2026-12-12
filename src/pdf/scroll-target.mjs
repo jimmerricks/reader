@@ -78,12 +78,17 @@ export function getScrollTarget({
 	return { left, top };
 }
 
-export function getPageScrollTarget({ rect, pageRect, scrollLeft, clientWidth, clientHeight, horizontal }) {
+// insets: the container's top and bottom that host bars cover (PDFView.setContentInsets).
+// The target is centred in the part between them, and a page is kept from going under them
+export function getPageScrollTarget({ rect, pageRect, scrollLeft, clientWidth, clientHeight, horizontal, insets }) {
+	let insetTop = insets?.top || 0;
+	let insetBottom = insets?.bottom || 0;
+	let clearHeight = clientHeight - insetTop - insetBottom;
 	// Keep the beginning visible when the annotation itself cannot fit.
 	let left = rect[2] - rect[0] > clientWidth ? rect[0] : (rect[0] + rect[2] - clientWidth) / 2;
-	let top = rect[3] - rect[1] > clientHeight ? rect[1] : (rect[1] + rect[3] - clientHeight) / 2;
+	let top = (rect[3] - rect[1] > clearHeight ? rect[1] : (rect[1] + rect[3] - clearHeight) / 2) - insetTop;
 	left = Math.max(pageRect[0], Math.min(left, pageRect[2] - clientWidth));
-	top = Math.max(pageRect[1], Math.min(top, pageRect[3] - clientHeight));
+	top = Math.max(pageRect[1] - insetTop, Math.min(top, pageRect[3] + insetBottom - clientHeight));
 	// Match PDF.js: keep fully visible pages in place outside horizontal mode.
 	if (!horizontal && pageRect[0] >= scrollLeft && pageRect[2] <= scrollLeft + clientWidth) {
 		left = undefined;

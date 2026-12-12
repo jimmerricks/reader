@@ -58,3 +58,29 @@ test('overflowing axes center within the page and keep oversized targets at thei
 		}), { left, top });
 	}
 });
+
+test('insets keep the target and the page clear of host bars', () => {
+	let insets = { top: 80, bottom: 40 };
+	// A fitted page: its top below the top bar, not at the container's top
+	assert.equal(getPageScrollTarget({
+		rect: [320, 30, 360, 50], pageRect: [310, 18, 710, 618],
+		scrollLeft: 310, clientWidth: 400, clientHeight: 800, horizontal: false, insets,
+	}).top, -62);
+	// A tall page: centred in the 480 px between the bars
+	assert.equal(getPageScrollTarget({
+		rect: [1500, 2800, 1600, 2840], pageRect: [1000, 2000, 2200, 3800],
+		scrollLeft: 0, clientWidth: 400, clientHeight: 600, horizontal: true, insets,
+	}).top, 2500);
+	// Near the page's foot: its bottom above the bottom bar
+	assert.equal(getPageScrollTarget({
+		rect: [2120, 3750, 2180, 3770], pageRect: [1000, 2000, 2200, 3800],
+		scrollLeft: 0, clientWidth: 400, clientHeight: 600, horizontal: true, insets,
+	}).top, 3240);
+	// Near its top: a first line stays below the top bar
+	let { top } = getPageScrollTarget({
+		rect: [1020, 2030, 1080, 2050], pageRect: [1000, 2000, 2200, 3800],
+		scrollLeft: 0, clientWidth: 400, clientHeight: 600, horizontal: true, insets,
+	});
+	assert.equal(top, 1920);
+	assert.ok(2030 - top >= insets.top);
+});
