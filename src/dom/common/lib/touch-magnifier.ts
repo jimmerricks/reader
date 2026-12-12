@@ -55,7 +55,7 @@ export class DOMTouchMagnifier {
 			+ 'padding: 0 !important; display: none;'
 			+ `background: ${pageBackground(win)} !important;`;
 
-		let clone = cloneLaidOut(content, win);
+		let clone = cloneLaidOut(content, win, getTextZoom(doc));
 		clone.style.setProperty('position', 'absolute', 'important');
 		clone.style.setProperty('left', '0', 'important');
 		clone.style.setProperty('top', '0', 'important');
@@ -175,9 +175,9 @@ function getMagnifiedRects(range: Range, point: { x: number; y: number }, zoom: 
 }
 
 /** [source] and its contents, each direct child keeping its laid-out style (see top). */
-function cloneLaidOut(source: HTMLElement, win: Window): HTMLElement {
+function cloneLaidOut(source: HTMLElement, win: Window, textZoom: number): HTMLElement {
 	let clone = source.cloneNode(false) as HTMLElement;
-	copyComputedStyle(source, clone, win);
+	copyComputedStyle(source, clone, win, textZoom);
 	clone.removeAttribute('hidden');
 	for (let child of source.children) {
 		// Elements of the iframe's realm: no instanceof against this window's classes
@@ -188,7 +188,7 @@ function cloneLaidOut(source: HTMLElement, win: Window): HTMLElement {
 		let onScreen = rect.bottom > 0 && rect.top < win.innerHeight
 			&& rect.right > 0 && rect.left < win.innerWidth;
 		let copy = child.cloneNode(onScreen) as HTMLElement;
-		copyComputedStyle(child, copy, win);
+		copyComputedStyle(child, copy, win, textZoom);
 		clone.append(copy);
 	}
 	return clone;
@@ -208,11 +208,15 @@ const UNLISTED_PROPERTIES = [
 	'--media-max-width',
 ];
 
-function copyComputedStyle(from: Element, to: HTMLElement, win: Window) {
+function copyComputedStyle(from: Element, to: HTMLElement, win: Window, textZoom: number) {
 	let computed = win.getComputedStyle(from);
 	for (let i = 0; i < computed.length; i++) {
 		let name = computed[i];
-		to.style.setProperty(name, computed.getPropertyValue(name), 'important');
+		let value = computed.getPropertyValue(name);
+		if (name === 'font-size' && textZoom !== 1) {
+			value = parseFloat(value) / textZoom + 'px';
+		}
+		to.style.setProperty(name, value, 'important');
 	}
 	for (let name of UNLISTED_PROPERTIES) {
 		let value = computed.getPropertyValue(name);
@@ -220,6 +224,22 @@ function copyComputedStyle(from: Element, to: HTMLElement, win: Window) {
 			to.style.setProperty(name, value, 'important');
 		}
 	}
+}
+
+/**
+ * The browser's text zoom: Android's font size setting reaches the WebView as one, and
+ * Chromium applies it to every specified font size, so a computed size copied back as px
+ * is zoomed twice (at 115%, the loupe's text came out 1.15x the page's: other lines, other
+ * words). 1 where there's none.
+ */
+function getTextZoom(doc: Document): number {
+	let probe = doc.createElement('span');
+	probe.style.cssText = 'position: absolute !important; visibility: hidden !important;'
+		+ 'font-size: 100px !important; zoom: 1 !important;';
+	doc.body.append(probe);
+	let size = parseFloat(doc.defaultView!.getComputedStyle(probe).fontSize);
+	probe.remove();
+	return size > 0 ? size / 100 : 1;
 }
 
 function pageBackground(win: Window): string {
